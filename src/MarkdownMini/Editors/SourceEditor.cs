@@ -1,0 +1,147 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
+using AvaloniaEdit.Document;
+using AvaloniaEdit.Rendering;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+
+namespace MarkdownMini.Editors;
+
+/// <summary>
+/// Raw Markdown editing with a light preview: heading lines are larger and bold, emphasis is rendered bold/italic
+/// while the delimiters stay visible (muted).
+/// </summary>
+public sealed class SourceEditor : TextEditor
+{
+    private readonly MarkdownColorizer _colorizer;
+
+    protected override Type StyleKeyOverride => typeof(TextEditor);
+
+    public SourceEditor()
+    {
+        FontFamily = Palette.MonoFont;
+        FontSize = 14;
+        WordWrap = true;
+        ShowLineNumbers = false;
+        Padding = new Thickness(24, 16);
+        Options.EnableHyperlinks = false;
+        Options.EnableEmailHyperlinks = false;
+        Options.HighlightCurrentLine = false;
+        Options.AllowScrollBelowDocument = true;
+        _colorizer = new MarkdownColorizer(this);
+        TextArea.TextView.LineTransformers.Add(_colorizer);
+        Document.TextChanged += (_, _) =>
+        {
+            // While hidden (WYSIWYG mode) there's no point re-parsing for highlighting on every keystroke.
+            if (this.IsAttachedToVisualTree()) Reparse();
+            else _stale = true;
+        };
+        ActualThemeVariantChanged += (_, _) => ApplyTheme();
+        AttachedToVisualTree += (_, _) =>
+        {
+            ApplyTheme();
+            if (_stale) Reparse();
+        };
+    }
+
+    private bool _stale = true;
+
+    private void ApplyTheme()
+    {
+        Background = Palette.Brush(this, "MdEditorBackground");
+        Foreground = Palette.Foreground(this);
+        TextArea.SelectionBrush = Palette.Brush(this, "MdSelection");
+        TextArea.SelectionForeground = null;
+        TextArea.Caret.CaretBrush = Palette.Foreground(this);
+        TextArea.TextView.Redraw();
+    }
+
+    public void SetTextPreservingUndo(string text)
+    {
+        if (Document.Text == text) return;
+        Document.Replace(0, Document.TextLength, text);
+    }
+
+    private void Reparse()
+    {
+        _stale = false;
+        _colorizer.Update(Document.Text);
+        TextArea.TextView.Redraw();
+    }
+
+    private sealed class MarkdownColorizer(SourceEditor owner) : DocumentColorizingTransformer
+    {
+        private readonly List<(int Start, int End, int Level)> _headings = [];
+        private readonly List<(int Start, int End, bool Bold, int DelimiterLength)> _emphasis = [];
+
+        public void Update(string text)
+        {
+            _headings.Clear();
+            _emphasis.Clear();
+            MarkdownDocument ast;
+            try
+            {
+                ast = Markdig.Markdown.Parse(text, Markdown.MarkdownParser.Pipeline);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            foreach (var block in ast.Descendants())
+            {
+                if (block is HeadingBlock h)
+                    _headings.Add((h.Span.Start, h.Span.End, h.Level));
+            }
+            foreach (var em in ast.Descendants<EmphasisInline>())
+                _emphasis.Add((em.Span.Start, em.Span.End, em.DelimiterCount >= 2, em.DelimiterCount));
+        }
+
+        protected override void ColorizeLine(DocumentLine line)
+        {
+            int lineStart = line.Offset, lineEnd = line.EndOffset;
+            if (lineEnd <= lineStart) return;
+            var text = CurrentContext.Document.GetText(lineStart, lineEnd - lineStart);
+
+            foreach (var (start, end, level) in _headings)
+            {
+                if (end < lineStart || start >= lineEnd) continue;
+                var size = Palette.HeadingSize(level) * owner.FontSize / Palette.BodySize;
+                ChangeLinePart(lineStart, lineEnd, e =>
+                {
+                    e.TextRunProperties.SetFontRenderingEmSize(size);
+                    e.TextRunProperties.SetTypeface(WithWeight(e.TextRunProperties.Typeface, FontWeight.Bold));
+                });
+                // Mute the leading #'s of ATX headings.
+                var trimmed = text.TrimStart(' ');
+                var hashes = trimmed.Length - trimmed.TrimStart('#').Length;
+                if (hashes > 0)
+                {
+                    var hashStart = lineStart + (text.Length - trimmed.Length);
+                    ChangeLinePart(hashStart, hashStart + hashes, e => e.TextRunProperties.SetForegroundBrush(Palette.Muted(owner)));
+                }
+            }
+
+            foreach (var (start, endInclusive, bold, delim) in _emphasis)
+            {
+                var end = endInclusive + 1;
+                if (end <= lineStart || start >= lineEnd) continue;
+                var s = Math.Max(start, lineStart);
+                var e2 = Math.Min(end, lineEnd);
+                ChangeLinePart(s, e2, e =>
+                {
+                    var tf = e.TextRunProperties.Typeface;
+                    e.TextRunProperties.SetTypeface(bold ? WithWeight(tf, FontWeight.Bold) : new Typeface(tf.FontFamily, FontStyle.Italic, tf.Weight));
+                });
+                // Delimiters stay visible, just muted.
+                if (start >= lineStart && start + delim <= lineEnd)
+                    ChangeLinePart(start, start + delim, e => e.TextRunProperties.SetForegroundBrush(Palette.Muted(owner)));
+                if (end - delim >= lineStart && end <= lineEnd)
+                    ChangeLinePart(end - delim, end, e => e.TextRunProperties.SetForegroundBrush(Palette.Muted(owner)));
+            }
+        }
+
+        private static Typeface WithWeight(Typeface tf, FontWeight weight) => new(tf.FontFamily, tf.Style, weight);
+    }
+}

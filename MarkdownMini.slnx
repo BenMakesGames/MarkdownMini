@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MarkdownMini/MarkdownMini.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarkdownMini.Tests/MarkdownMini.Tests.csproj" />
+  </Folder>
+</Solution>

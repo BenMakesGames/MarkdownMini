@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/MarkdownMini.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Publish (scripts/publish.ps1): self-contained single-file exe. PublishSelfContained, unlike SelfContained, leaves normal dev builds alone. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishSelfContained>true</PublishSelfContained>
+    <DebugType>embedded</DebugType>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <!-- Native PDBs (e.g. from Skia/HarfBuzz packages) still land beside the exe; drop them. -->
+  <Target Name="RemoveNativePdbs" AfterTargets="Publish">
+    <ItemGroup>
+      <_PdbToDelete Include="$(PublishDir)**\*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(_PdbToDelete)" />
+  </Target>
+  <!-- Version = build time in UTC: year . day of year (1-366) . minute of day (0-1439). Every part fits the
+       65535 cap on assembly-version components. The clock is read ONCE into _BuildTicks and every part derived
+       from that, so a build straddling midnight can't pair one day's year/day with the next day's minute. -->
+  <PropertyGroup>
+    <_BuildTicks>$([System.DateTime]::UtcNow.Ticks)</_BuildTicks>
+    <Version>$([System.DateTime]::FromBinary($(_BuildTicks)).Year).$([System.DateTime]::FromBinary($(_BuildTicks)).DayOfYear).$([MSBuild]::Add($([MSBuild]::Multiply($([System.DateTime]::FromBinary($(_BuildTicks)).Hour), 60)), $([System.DateTime]::FromBinary($(_BuildTicks)).Minute)))</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MarkdownMini.Tests" />
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+  </ItemGroup>
+</Project>

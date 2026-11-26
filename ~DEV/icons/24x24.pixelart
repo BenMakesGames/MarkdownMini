@@ -1,0 +1,59 @@
+{
+  "format": "pixelart",
+  "version": 1,
+  "width": 24,
+  "height": 24,
+  "palette": {
+    "name": "dawnbringer-16",
+    "colors": [
+      "#140c1c",
+      "#442434",
+      "#30346d",
+      "#4e4a4e",
+      "#854c30",
+      "#346524",
+      "#d04648",
+      "#757161",
+      "#597dce",
+      "#d27d2c",
+      "#8595a1",
+      "#6daa2c",
+      "#d2aa99",
+      "#6dc2ca",
+      "#dad45e",
+      "#deeed6"
+    ]
+  },
+  "grid": {
+    "visible": false,
+    "cellWidth": 8,
+    "cellHeight": 8,
+    "color": "#00ffff"
+  },
+  "snapToPixels": false,
+  "exportPath": "~DEV/icons/24x24.png",
+  "objects": [
+    {
+      "type": "bitmap",
+      "name": "Bitmap 1",
+      "visible": true,
+      "locked": false,
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0,
+      "pixels": ""
+    },
+    {
+      "type": "bitmap",
+      "name": "paper 3",
+      "visible": true,
+      "locked": false,
+      "x": 3,
+      "y": 1,
+      "width": 18,
+      "height": 22,
+      "pixels": "Y2REAQwMDIwCSIBRgBFDRIARQ0SAEVUEDJBFBLi5udFEMHQJ0F0ECSAcjUJAvAHxIbIIzN9QY8ABBbMDhzmEAQA="
+    }
+  ]
+}

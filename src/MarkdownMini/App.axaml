@@ -1,0 +1,90 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MarkdownMini.App"
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="MdForeground" Color="#1F2328" />
+          <SolidColorBrush x:Key="MdMuted" Color="#8C959F" />
+          <SolidColorBrush x:Key="MdAccent" Color="#0969DA" />
+          <SolidColorBrush x:Key="MdCodeBackground" Color="#F2F4F7" />
+          <SolidColorBrush x:Key="MdQuoteBorder" Color="#D0D7DE" />
+          <SolidColorBrush x:Key="MdTableBorder" Color="#D0D7DE" />
+          <SolidColorBrush x:Key="MdTableHeader" Color="#F6F8FA" />
+          <SolidColorBrush x:Key="MdSelection" Color="#660969DA" />
+          <SolidColorBrush x:Key="MdEditorBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="MdFocusOutline" Color="#800969DA" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="MdForeground" Color="#E6EDF3" />
+          <SolidColorBrush x:Key="MdMuted" Color="#7D8590" />
+          <SolidColorBrush x:Key="MdAccent" Color="#4493F8" />
+          <SolidColorBrush x:Key="MdCodeBackground" Color="#262C36" />
+          <SolidColorBrush x:Key="MdQuoteBorder" Color="#3D444D" />
+          <SolidColorBrush x:Key="MdTableBorder" Color="#3D444D" />
+          <SolidColorBrush x:Key="MdTableHeader" Color="#1C2128" />
+          <SolidColorBrush x:Key="MdSelection" Color="#704493F8" />
+          <SolidColorBrush x:Key="MdEditorBackground" Color="#0D1117" />
+          <SolidColorBrush x:Key="MdFocusOutline" Color="#804493F8" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    <Style Selector="ToggleButton.mode">
+      <Setter Property="Padding" Value="12,3" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ToggleButton.mode.first">
+      <Setter Property="CornerRadius" Value="4,0,0,4" />
+    </Style>
+    <Style Selector="ToggleButton.mode.last">
+      <Setter Property="CornerRadius" Value="0,4,4,0" />
+    </Style>
+    <!-- The circled "?" that opens the About tab. -->
+    <Style Selector="Button.about">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="13" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Borderless text boxes used inside WYSIWYG code blocks. -->
+    <Style Selector="TextBox.bare">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="TextBox.bare.info">
+      <Setter Property="Padding" Value="4,1" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+    <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="10,0,4,0" />
+    </Style>
+  </Application.Styles>
+</Application>

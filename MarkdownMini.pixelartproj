@@ -1,0 +1,10 @@
+{
+  "format": "pixelartproj",
+  "version": 1,
+  "palettes": [
+    "~DEV/palettes"
+  ],
+  "shapes": [
+    "~DEV/shapes"
+  ]
+}
