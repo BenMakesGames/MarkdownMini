@@ -180,7 +180,7 @@ public sealed class CodeView : Border, IEditableView
             AcceptsTab = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = Palette.MonoFont,
-            FontSize = 13.5,
+            FontSize = Palette.BodySize * 0.9,
             IsUndoEnabled = false,
             ContextFlyout = null,
             ClearSelectionOnLostFocus = false, // it may be part of a selection that spans several blocks

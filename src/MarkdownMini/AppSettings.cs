@@ -13,6 +13,24 @@ public sealed class AppSettings
 {
     public AppearanceMode Appearance { get; set; } = AppearanceMode.Light;
 
+    public const double DefaultWysiwygFontSize = 15;
+    public const double DefaultSourceFontSize = 14;
+    public const double MinFontSize = 8;
+    public const double MaxFontSize = 40;
+
+    /// <summary>Font family name for WYSIWYG text; null means the built-in default (Inter).</summary>
+    public string? WysiwygFont { get; set; }
+
+    public double WysiwygFontSize { get; set => field = ClampSize(value, DefaultWysiwygFontSize); } = DefaultWysiwygFontSize;
+
+    /// <summary>Font family name for the source view; null means the built-in monospace default.</summary>
+    public string? SourceFont { get; set; }
+
+    public double SourceFontSize { get; set => field = ClampSize(value, DefaultSourceFontSize); } = DefaultSourceFontSize;
+
+    private static double ClampSize(double size, double fallback) =>
+        double.IsFinite(size) ? Math.Clamp(Math.Round(size * 2) / 2, MinFontSize, MaxFontSize) : fallback;
+
     // Loaded lazily: a static initializer here would run before FilePath/JsonOptions below are set.
     private static AppSettings? _current;
     [JsonIgnore] public static AppSettings Current => _current ??= Load();
@@ -76,7 +94,7 @@ public sealed class AppSettings
         };
     }
 
-    /// <summary>Picks up changes made by other running instances so they all share the same appearance.</summary>
+    /// <summary>Picks up changes made by other running instances so they all share the same appearance and fonts.</summary>
     public static void StartWatching()
     {
         try
@@ -101,7 +119,11 @@ public sealed class AppSettings
     private static void Reload()
     {
         var loaded = Load();
-        if (loaded.Appearance == Current.Appearance) return;
+        var current = Current;
+        if (loaded.Appearance == current.Appearance
+            && loaded.WysiwygFont == current.WysiwygFont && loaded.WysiwygFontSize == current.WysiwygFontSize
+            && loaded.SourceFont == current.SourceFont && loaded.SourceFontSize == current.SourceFontSize)
+            return;
         _current = loaded;
         loaded.Apply();
         Changed?.Invoke(null, EventArgs.Empty);

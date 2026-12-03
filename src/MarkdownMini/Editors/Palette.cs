@@ -7,9 +7,33 @@ namespace MarkdownMini.Editors;
 /// <summary>Theme-aware brushes and fonts shared by both editors.</summary>
 public static class Palette
 {
-    public static readonly FontFamily BodyFont = new("fonts:Inter#Inter, $Default");
-    public static readonly FontFamily MonoFont = new("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, monospace");
-    public const double BodySize = 15;
+    private const string DefaultBodyFamilies = "fonts:Inter#Inter, $Default";
+    private const string DefaultMonoFamilies = "Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, monospace";
+
+    /// <summary>Monospace for code inside the WYSIWYG view.</summary>
+    public static readonly FontFamily MonoFont = new(DefaultMonoFamilies);
+
+    /// <summary>WYSIWYG text, from settings. A font that isn't installed falls back to the default.</summary>
+    public static FontFamily BodyFont => Family(ref _body, AppSettings.Current.WysiwygFont, DefaultBodyFamilies);
+
+    /// <summary>The source view's font, from settings.</summary>
+    public static FontFamily SourceFont => Family(ref _source, AppSettings.Current.SourceFont, DefaultMonoFamilies);
+
+    public static double BodySize => AppSettings.Current.WysiwygFontSize;
+    public static double SourceSize => AppSettings.Current.SourceFontSize;
+
+    /// <summary>Changes whenever a setting that affects the WYSIWYG layout changes.</summary>
+    public static (string? Family, double Size) WysiwygFontKey => (AppSettings.Current.WysiwygFont, BodySize);
+
+    private static (string? Name, FontFamily Family)? _body, _source;
+
+    private static FontFamily Family(ref (string? Name, FontFamily Family)? cache, string? name, string defaults)
+    {
+        if (cache is { } c && c.Name == name) return c.Family;
+        var family = string.IsNullOrWhiteSpace(name) ? new FontFamily(defaults) : new FontFamily($"{name.Replace(",", "")}, {defaults}");
+        cache = (name, family);
+        return family;
+    }
 
     public static double HeadingSize(int level) => level switch
     {

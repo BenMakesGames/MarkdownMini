@@ -21,8 +21,7 @@ public sealed class SourceEditor : TextEditor
 
     public SourceEditor()
     {
-        FontFamily = Palette.MonoFont;
-        FontSize = 14;
+        ApplyFont();
         WordWrap = true;
         ShowLineNumbers = false;
         Padding = new Thickness(24, 16);
@@ -41,12 +40,23 @@ public sealed class SourceEditor : TextEditor
         ActualThemeVariantChanged += (_, _) => ApplyTheme();
         AttachedToVisualTree += (_, _) =>
         {
+            AppSettings.Changed += OnSettingsChanged;
+            ApplyFont();
             ApplyTheme();
             if (_stale) Reparse();
         };
+        DetachedFromVisualTree += (_, _) => AppSettings.Changed -= OnSettingsChanged;
     }
 
     private bool _stale = true;
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => ApplyFont();
+
+    private void ApplyFont()
+    {
+        if (FontFamily != Palette.SourceFont) FontFamily = Palette.SourceFont;
+        if (FontSize != Palette.SourceSize) FontSize = Palette.SourceSize;
+    }
 
     private void ApplyTheme()
     {

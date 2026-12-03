@@ -64,10 +64,26 @@ public sealed partial class WysiwygEditor : UserControl, IInlineEditorHost, IBlo
         ActualThemeVariantChanged += (_, _) => Background = Palette.Brush(this, "MdEditorBackground");
         AttachedToVisualTree += (_, _) =>
         {
+            AppSettings.Changed += OnSettingsChanged;
             Background = Palette.Brush(this, "MdEditorBackground");
             RefreshIfStale();
+            RebuildIfFontChanged();
         };
+        DetachedFromVisualTree += (_, _) => AppSettings.Changed -= OnSettingsChanged;
         Attach(_document);
+    }
+
+    private (string? Family, double Size) _builtFont;
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => RebuildIfFontChanged();
+
+    /// <summary>Re-renders (the model is untouched) after the WYSIWYG font settings change, keeping the caret.</summary>
+    private void RebuildIfFontChanged()
+    {
+        if (_builtFont == Palette.WysiwygFontKey) return;
+        int? caret = _current is null && _range is null ? null : CaretSourceOffset;
+        Rebuild();
+        if (caret is { } offset) FocusSourceOffset(offset);
     }
 
     private MarkdownDocument _doc => _sync.Model;
@@ -274,6 +290,7 @@ public sealed partial class WysiwygEditor : UserControl, IInlineEditorHost, IBlo
         _viewsByKey.Clear();
         _keysByView.Clear();
         _current = null;
+        _builtFont = Palette.WysiwygFontKey;
 
         if (_doc.Blocks.Count == 0) _doc.Blocks.Add(new ParagraphBlock());
         var rootLoc = new Loc(_doc.Blocks, null, null, null);

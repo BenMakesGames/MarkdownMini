@@ -80,7 +80,7 @@ public sealed class SettingsView : UserControl
     internal static ToggleSwitch LabeledToggle(string label) => new() { OnContent = label, OffContent = label };
 }
 
-/// <summary>Light / Dark / Match OS, shared by every MarkdownMini window.</summary>
+/// <summary>Theme and fonts, shared by every MarkdownMini window.</summary>
 internal sealed class AppearancePage : StackPanel
 {
     private readonly RadioButton _light = new() { Content = "Light", GroupName = "appearance" };
@@ -95,6 +95,12 @@ internal sealed class AppearancePage : StackPanel
         Children.Add(_light);
         Children.Add(_dark);
         Children.Add(_system);
+        Children.Add(new Border { Height = 12 });
+        Children.Add(SettingsView.Heading("WYSIWYG Font"));
+        Children.Add(WysiwygFont);
+        Children.Add(new Border { Height = 12 });
+        Children.Add(SettingsView.Heading("Source Font"));
+        Children.Add(SourceFont);
 
         _light.IsCheckedChanged += (_, _) => Choose(_light, AppearanceMode.Light);
         _dark.IsCheckedChanged += (_, _) => Choose(_dark, AppearanceMode.Dark);
@@ -105,10 +111,15 @@ internal sealed class AppearancePage : StackPanel
         DetachedFromVisualTree += (_, _) => AppSettings.Changed -= OnSettingsChanged;
     }
 
+    internal FontSetting WysiwygFont { get; } = new(source: false);
+    internal FontSetting SourceFont { get; } = new(source: true);
+
     private void OnSettingsChanged(object? sender, EventArgs e) => Refresh();
 
     private void Refresh()
     {
+        WysiwygFont.Refresh();
+        SourceFont.Refresh();
         _updating = true;
         _light.IsChecked = AppSettings.Current.Appearance == AppearanceMode.Light;
         _dark.IsChecked = AppSettings.Current.Appearance == AppearanceMode.Dark;
@@ -120,6 +131,90 @@ internal sealed class AppearancePage : StackPanel
     {
         if (_updating || button.IsChecked != true || AppSettings.Current.Appearance == mode) return;
         AppSettings.Update(s => s.Appearance = mode);
+    }
+}
+
+/// <summary>Font family and size for one editor, with a sample line drawn in that font.</summary>
+internal sealed class FontSetting : StackPanel
+{
+    private const string Sample = "The quick brown fox jumps over the lazy dog. 0123456789";
+    private readonly bool _source;
+    private readonly List<string> _families;
+    private readonly ComboBox _family = new() { Width = 280, MaxDropDownHeight = 360 };
+    private readonly NumericUpDown _size = new()
+    {
+        Width = 130,
+        Minimum = (decimal)AppSettings.MinFontSize,
+        Maximum = (decimal)AppSettings.MaxFontSize,
+        Increment = 1,
+        FormatString = "0.#",
+        ClipValueToMinMax = true,
+    };
+    private readonly TextBlock _sample = new() { Text = Sample, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+    private bool _updating;
+
+    public FontSetting(bool source)
+    {
+        _source = source;
+        Spacing = 6;
+        _families = [DefaultLabel, .. SystemFamilies()];
+        _family.ItemsSource = _families;
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        row.Children.Add(_family);
+        row.Children.Add(_size);
+        Children.Add(row);
+        Children.Add(_sample);
+
+        _family.SelectionChanged += (_, _) =>
+        {
+            if (_updating || _family.SelectedItem is not string name) return;
+            string? family = name == DefaultLabel ? null : name;
+            if (family == CurrentFamily) return;
+            AppSettings.Update(s =>
+            {
+                if (_source) s.SourceFont = family;
+                else s.WysiwygFont = family;
+            });
+        };
+        _size.ValueChanged += (_, e) =>
+        {
+            if (_updating || e.NewValue is not { } value || (double)value == CurrentSize) return;
+            AppSettings.Update(s =>
+            {
+                if (_source) s.SourceFontSize = (double)value;
+                else s.WysiwygFontSize = (double)value;
+            });
+        };
+        Refresh();
+    }
+
+    private string DefaultLabel => _source ? "Default (monospace)" : "Default (Inter)";
+    private string? CurrentFamily => _source ? AppSettings.Current.SourceFont : AppSettings.Current.WysiwygFont;
+    private double CurrentSize => _source ? AppSettings.Current.SourceFontSize : AppSettings.Current.WysiwygFontSize;
+
+    internal ComboBox FamilyBox => _family;
+    internal NumericUpDown SizeBox => _size;
+
+    private static IEnumerable<string> SystemFamilies() =>
+        FontManager.Current.SystemFonts.Select(f => f.Name).Where(n => !n.StartsWith('@')).Distinct().Order(StringComparer.CurrentCultureIgnoreCase);
+
+    public void Refresh()
+    {
+        _updating = true;
+        var family = CurrentFamily;
+        // A font set by another instance, or since uninstalled, is still shown as chosen.
+        if (family is not null && !_families.Contains(family))
+        {
+            _families.Insert(1, family);
+            _family.ItemsSource = null;
+            _family.ItemsSource = _families;
+        }
+        _family.SelectedItem = family ?? DefaultLabel;
+        _size.Value = (decimal)CurrentSize;
+        _sample.FontFamily = _source ? Editors.Palette.SourceFont : Editors.Palette.BodyFont;
+        _sample.FontSize = CurrentSize;
+        _updating = false;
     }
 }
 
