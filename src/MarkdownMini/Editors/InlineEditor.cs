@@ -183,7 +183,13 @@ public sealed class InlineEditor : Control, IEditableView
             var family = style.Code || style.Html ? Palette.MonoFont : Palette.BodyFont;
             var runSize = style.Code || style.Html ? size * 0.88 : size;
             IBrush brush = style.Link is not null || style.Image is not null ? accent : style.Html ? muted : fg;
-            var decorations = style.Link is not null ? TextDecorations.Underline : null;
+            TextDecorationCollection? decorations = (style.Link is not null, style.Strikethrough) switch
+            {
+                (true, true) => [.. TextDecorations.Underline, .. TextDecorations.Strikethrough],
+                (true, false) => TextDecorations.Underline,
+                (false, true) => TextDecorations.Strikethrough,
+                _ => null,
+            };
             overrides.Add(new ValueSpan<TextRunProperties>(start, length,
                 new GenericTextRunProperties(new Typeface(family, fontStyle, weight), runSize, decorations, brush, style.Code ? codeBg : null)));
         }
@@ -455,6 +461,7 @@ public sealed class InlineEditor : Control, IEditableView
 
     public void ToggleBold() => ToggleStyle(s => s.Bold, (s, on) => s with { Bold = on });
     public void ToggleItalic() => ToggleStyle(s => s.Italic, (s, on) => s with { Italic = on });
+    public void ToggleStrikethrough() => ToggleStyle(s => s.Strikethrough, (s, on) => s with { Strikethrough = on });
     public void ToggleCode() => ToggleStyle(s => s.Code, (s, on) => s with { Code = on });
 
     private void ToggleStyle(Func<InlineStyle, bool> get, Func<InlineStyle, bool, InlineStyle> set)
@@ -638,6 +645,9 @@ public sealed class InlineEditor : Control, IEditableView
                 break;
             case Key.I when cmd:
                 ToggleItalic();
+                break;
+            case Key.X when cmd && shift:
+                ToggleStrikethrough();
                 break;
             case Key.OemTilde when cmd:
                 ToggleCode();

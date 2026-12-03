@@ -6,6 +6,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MarkdownMini.Documents;
 using MarkdownMini.Editors;
 using MarkdownMini.Markdown;
@@ -205,6 +206,26 @@ public class UiTests
                 Thread.Sleep(20);
             }
             window.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"wysiwyg-{name}.png"));
+            var file = window.GetVisualDescendants().OfType<MenuItem>().First(i => i.Header as string == "_File");
+            file.Open();
+            for (var i = 0; i < 5; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+            window.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"file-menu-{name}.png"));
+            file.Close();
+            var tabHeader = window.GetVisualDescendants().OfType<Views.TabHeader>().First();
+            var at = tabHeader.TranslatePoint(new Rect(tabHeader.Bounds.Size).Center, window)!.Value;
+            window.MouseDown(at, MouseButton.Right);
+            window.MouseUp(at, MouseButton.Right);
+            for (var i = 0; i < 5; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+            window.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"tab-menu-{name}.png"));
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             window.KeyPress(Key.E, RawInputModifiers.Control, PhysicalKey.E, "e");
             for (var i = 0; i < 5; i++)
             {

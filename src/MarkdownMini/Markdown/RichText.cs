@@ -15,7 +15,8 @@ public sealed record InlineStyle(
     bool Code = false,
     LinkTarget? Link = null,
     ImageInfo? Image = null,
-    bool Html = false)
+    bool Html = false,
+    bool Strikethrough = false)
 {
     public static readonly InlineStyle Plain = new();
 

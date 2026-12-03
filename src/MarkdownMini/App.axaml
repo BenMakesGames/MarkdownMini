@@ -47,8 +47,8 @@
     <Style Selector="ToggleButton.mode.last">
       <Setter Property="CornerRadius" Value="0,4,4,0" />
     </Style>
-    <!-- The circled "?" that opens the About tab. -->
-    <Style Selector="Button.about">
+    <!-- The round buttons by the mode toggle: "?" (About) and the gear (Settings). -->
+    <Style Selector="Button.round">
       <Setter Property="Width" Value="26" />
       <Setter Property="Height" Value="26" />
       <Setter Property="Padding" Value="0" />

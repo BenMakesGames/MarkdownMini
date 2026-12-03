@@ -18,24 +18,33 @@ Rules:
 
 - A whole-document rewrite is always counted in `FullRewrites`, and tests hold that at zero. If one shows up, fix the model edit or the rewriter (`LastFallbackReport` describes it).
 - An edit must leave the model in a state Markdown can express: for example, merge two adjacent lists of the same kind. The exceptions are blank paragraphs (`IsVirtual`), which exist only in the model until something is typed in them, and list tightness.
-- A typed `*`, `_` or `[` is escaped only when it would otherwise become formatting.
+- A typed `*`, `_`, `~` or `[` is escaped only when it would otherwise become formatting.
 
-Newly written Markdown uses ATX headings, `-` bullets, `**bold**`, `*italic*`, and fenced code; emphasis that `*`/`_` can't express falls back to inline `<em>`/`<strong>`, which the parser reads back as formatting.
+Newly written Markdown uses ATX headings, `-` bullets, `**bold**`, `*italic*`, `~~strikethrough~~`, and fenced code; emphasis that the delimiters can't express falls back to inline `<em>`/`<strong>`/`<del>`, which the parser reads back as formatting. A lone `~` is written as is; one that would join a `~~` run is escaped.
 
 ## Product decisions
 
-- **Dialect**: CommonMark plus pipe tables, and nothing else (no task lists, strikethrough, footnotes, …). Tables are in only because the WYSIWYG editor needs a way to represent them.
+- **Dialect**: CommonMark plus pipe tables and `~~strikethrough~~`, and nothing else (no task lists, footnotes, …). Tables are in because the WYSIWYG editor needs a way to represent them; strikethrough because people expect it. Markdig reads only double tildes as strikethrough (`~one~` stays literal), and `<del>`/`<s>`/`<strike>` read back as strikethrough too.
 - **Lists**: `Backspace` at the start of an item joins it onto the line above (the first item of a top-level list outdents instead). `Delete` at the end of a line mirrors that, pulling up the next line wherever `Backspace` there would join it. Enter on an empty item leaves the list.
 - **Selections across blocks**: the rules are in the remarks on `RangeEdits` and `DocRange`. Copying one puts Markdown on the clipboard. Text from other apps is pasted literally.
 - **Pasting into tables and code**: a table pasted into one cell overwrites from there, growing the table; over several selected cells, it is cropped or repeated to fit. Other blocks become one line of text in a cell, and literal Markdown in a code block.
 - **`Ctrl+A`** in a table cell or code block selects just that first, then the document.
 - **External changes**: a clean file reloads silently. A dirty one prompts *Reload* / *Ignore*; *Ignore* lasts until the file is clean again.
-- **Multiple instances** are independent processes; settings are shared, and changes apply live in all of them.
+- **Tab right-click menu**: document tabs only (not Settings / About): *Copy Path* and *Open in Explorer* (*Reveal in Finder* on macOS, *Open Containing Folder* on Linux), both disabled until the file is saved.
+- **One process, one window**: a later launch sends its files to the running instance (`SingleInstance`), which opens each in a tab (or focuses its existing tab) and comes to the front; a launch with no files just brings the window forward. If the running instance can't be reached (e.g. it's elevated), the launch runs on its own; settings changes still apply live in every instance.
 
 Known limitations: images inside a line of text show as a ▣ placeholder (only an image on its own line is rendered); there's no IME composition window.
+
+## Menu icons
+
+Menu icons are [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT; credited in `README.md`), copied as path data into `Views/MenuIcon.cs` from the `@fluentui/svg-icons` npm package, version 1.1.347. Use the `_16_regular` SVG, or `_20_regular` when there's no 16 px version (`MenuIcon.Glyph` scales it to fit). Take the `d` of each `<path>` verbatim. `MenuIcon` draws in the menu item's foreground colour, so icons follow the theme and dim when disabled. Radio and check items show their check next to the icon.
+
+## Commits and pull requests
+
+This is a public repository: commit messages and pull request descriptions never include a `Claude-Session:` trailer or any other link to a Claude session. `Co-Authored-By` is fine.
 
 ## Tests
 
 - `dotnet test` runs everything, including randomized edit and keystroke tests that compare the model with a fresh parse after every step.
-- To look at the UI, set `MDMINI_SCREENSHOTS=<dir>` and run the tests named `Screenshots` (headless; saves light and dark PNGs).
+- To look at the UI, set `MDMINI_SCREENSHOTS=<dir>` and run the tests named `Screenshots` (headless; saves light and dark PNGs, including the File and right-click menus).
 - Three `SyncTests` (`DeletingInsideQuoteKeepsMarkers`, `HeadingLevelChangeRewritesOnlyThatHeading`, `StructuralEditRewritesOnlyTheAffectedItem`) fail when `SyncTests.cs` has CRLF line endings on disk, as in working copies older than `.gitattributes`. They pass on an LF checkout.

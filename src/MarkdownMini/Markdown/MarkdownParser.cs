@@ -14,11 +14,11 @@ namespace MarkdownMini.Markdown;
 public sealed class MarkdownParser
 {
     /// <summary>
-    /// CommonMark plus pipe tables. Pipe tables are the one non-CommonMark construct we accept, because the
-    /// WYSIWYG editor needs some way to express tables; no other extensions are enabled.
+    /// CommonMark plus pipe tables and <c>~~strikethrough~~</c>; no other extensions are enabled.
     /// </summary>
     public static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
+        .UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough)
         .UsePreciseSourceLocation()
         .Build();
 
@@ -263,28 +263,41 @@ public sealed class MarkdownParser
 
     private void AppendInlines(ContainerInline container, InlineStyle style, RichText output)
     {
-        // Plain <em>/<i>/<strong>/<b> tags are standard CommonMark inline HTML; treat them as formatting.
-        int boldTags = 0, italicTags = 0;
+        // Plain <em>/<i>/<strong>/<b>/<del>/<s> tags are inline HTML; treat them as formatting.
+        int boldTags = 0, italicTags = 0, strikeTags = 0;
         foreach (var inline in container)
         {
-            if (inline is HtmlInline html && EmphasisTag(html.Tag) is (var isBold, var isClosing, true))
+            if (inline is HtmlInline html && EmphasisTag(html.Tag) is ({ } kind, var isClosing))
             {
-                if (isBold) boldTags = Math.Max(0, boldTags + (isClosing ? -1 : 1));
-                else italicTags = Math.Max(0, italicTags + (isClosing ? -1 : 1));
+                var delta = isClosing ? -1 : 1;
+                switch (kind)
+                {
+                    case 'B': boldTags = Math.Max(0, boldTags + delta); break;
+                    case 'I': italicTags = Math.Max(0, italicTags + delta); break;
+                    default: strikeTags = Math.Max(0, strikeTags + delta); break;
+                }
                 continue;
             }
-            var effective = style with { Bold = style.Bold || boldTags > 0, Italic = style.Italic || italicTags > 0 };
+            var effective = style with
+            {
+                Bold = style.Bold || boldTags > 0,
+                Italic = style.Italic || italicTags > 0,
+                Strikethrough = style.Strikethrough || strikeTags > 0,
+            };
             AppendInline(inline, effective, output);
         }
     }
 
-    private static (bool Bold, bool Closing, bool Match) EmphasisTag(string tag) => tag.ToLowerInvariant() switch
+    /// <summary>'B', 'I' or 'S' for a bare formatting tag, else null.</summary>
+    private static (char? Kind, bool Closing) EmphasisTag(string tag) => tag.ToLowerInvariant() switch
     {
-        "<strong>" or "<b>" => (true, false, true),
-        "</strong>" or "</b>" => (true, true, true),
-        "<em>" or "<i>" => (false, false, true),
-        "</em>" or "</i>" => (false, true, true),
-        _ => (false, false, false),
+        "<strong>" or "<b>" => ('B', false),
+        "</strong>" or "</b>" => ('B', true),
+        "<em>" or "<i>" => ('I', false),
+        "</em>" or "</i>" => ('I', true),
+        "<del>" or "<s>" or "<strike>" => ('S', false),
+        "</del>" or "</s>" or "</strike>" => ('S', true),
+        _ => (null, false),
     };
 
     private void AppendInline(Inline inline, InlineStyle style, RichText output)
@@ -297,7 +310,8 @@ public sealed class MarkdownParser
                 break;
             case EmphasisInline emphasis:
             {
-                var s = emphasis.DelimiterCount >= 2 ? style with { Bold = true } : style with { Italic = true };
+                var s = emphasis.DelimiterChar == '~' ? style with { Strikethrough = true }
+                    : emphasis.DelimiterCount >= 2 ? style with { Bold = true } : style with { Italic = true };
                 AppendInlines(emphasis, s, output);
                 break;
             }

@@ -44,6 +44,38 @@ public class SyncTests
     }
 
     [Fact]
+    public void StrikingAWordRewritesOnlyThatParagraph()
+    {
+        var sync = new DocumentSync(Doc);
+        var outro = Para(sync, 4).Text;
+        sync.Commit(() => outro.ApplyStyle(0, 5, s => s with { Strikethrough = true }), null, out _);
+        Assert.Equal(Doc.Replace("Outro.", "~~Outro~~."), sync.Source);
+        Assert.Equal(0, sync.FullRewrites);
+    }
+
+    [Fact]
+    public void TypingInsideStrikethroughStaysInside()
+    {
+        var sync = new DocumentSync(Doc.Replace("Outro.", "~~Outro~~."));
+        var outro = Para(sync, 4).Text;
+        Type(sync, outro, 5, "s");
+        Assert.Contains("~~Outros~~.", sync.Source);
+    }
+
+    [Fact]
+    public void TypingASecondTildeDoesNotStrike()
+    {
+        var sync = new DocumentSync(Doc);
+        var outro = Para(sync, 4).Text;
+        Type(sync, outro, 0, "~");
+        Assert.Contains("~Outro.", sync.Source);
+        Type(sync, outro, 0, "~");
+        Assert.Equal("~~Outro.", outro.Text);
+        Assert.All(outro.Runs(), r => Assert.False(r.Style.Strikethrough));
+        Assert.True(ModelCompare.Equal(sync.Model, MarkdownParser.Parse(sync.Source)));
+    }
+
+    [Fact]
     public void TypingInAWrappedParagraphKeepsItsFormatting()
     {
         var sync = new DocumentSync(Doc);
@@ -140,7 +172,7 @@ public class SyncTests
         // below checks that local verification never accepts an edit the whole document would read differently.
         var sync = new DocumentSync(withDefinition ? Doc : Doc.Replace("[r]: http://example.com\n\n", ""));
         var wholeRewrites = new List<string>();
-        const string alphabet = "abc *_`[]#>-1.\\&|";
+        const string alphabet = "abc *_`[]#>-1.\\&|~";
         for (var step = 0; step < 500; step++)
         {
             var texts = AllTexts(sync.Model).ToList();
@@ -158,7 +190,7 @@ public class SyncTests
             {
                 var at = rng.Next(t.Length + 1);
                 var s = alphabet[rng.Next(alphabet.Length)].ToString();
-                var style = new InlineStyle(Bold: rng.Next(5) == 0, Italic: rng.Next(5) == 0);
+                var style = new InlineStyle(Bold: rng.Next(5) == 0, Italic: rng.Next(5) == 0, Strikethrough: rng.Next(6) == 0);
                 var src = sync.Source;
                 var edits = sync.Commit(() => t.Insert(at, s, style), new DirectTextEdit(t, at, at, s, cell), out _);
                 if (edits is [{ Offset: 0 } e] && e.Length == src.Length) wholeRewrites.Add($"step {step}: insert '{s}'\n{src}");

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace MarkdownMini.Markdown;
 
-/// <summary>Serializes the <see cref="MarkdownDocument"/> model back to CommonMark (plus pipe tables).</summary>
+/// <summary>Serializes the <see cref="MarkdownDocument"/> model back to CommonMark (plus pipe tables and strikethrough).</summary>
 public static partial class MarkdownWriter
 {
     private enum InlineContext { Paragraph, Heading, TableCell }
@@ -187,10 +187,11 @@ public static partial class MarkdownWriter
         while (end > i && text[end - 1] is ' ' or '\t' or '\n' && !text.StyleAt(end - 1).Code) end--;
         if (end <= i) return "";
 
-        // Effective emphasis per character. Whitespace keeps the surrounding emphasis only when both sides agree;
-        // otherwise it sits outside the delimiters (CommonMark rejects delimiters with whitespace on the inner side).
+        // Effective emphasis per character. Whitespace keeps an attribute only when the text on both sides has it;
+        // otherwise it sits outside those delimiters (CommonMark rejects delimiters with whitespace on the inner side).
         var bold = new bool[text.Length];
         var italic = new bool[text.Length];
+        var strike = new bool[text.Length];
         for (var k = i; k < end; k++)
         {
             var s = text.StyleAt(k);
@@ -202,24 +203,25 @@ public static partial class MarkdownWriter
                 while (n < end && text[n] is ' ' or '\t' or '\n' && !text.StyleAt(n).Code) n++;
                 var ps = text.StyleAt(p);
                 var ns = text.StyleAt(n);
-                var same = ps.Bold == ns.Bold && ps.Italic == ns.Italic;
-                bold[k] = same && ps.Bold;
-                italic[k] = same && ps.Italic;
+                bold[k] = ps.Bold && ns.Bold;
+                italic[k] = ps.Italic && ns.Italic;
+                strike[k] = ps.Strikethrough && ns.Strikethrough;
             }
             else
             {
                 bold[k] = s.Bold;
                 italic[k] = s.Italic;
+                strike[k] = s.Strikethrough;
             }
         }
 
-        // Some emphasis boundaries (e.g. mid-word after punctuation) can't be expressed with * or _ delimiters.
+        // Some emphasis boundaries (e.g. mid-word after punctuation) can't be expressed with *, _ or ~ delimiters.
         // Try progressively more conservative strategies and keep the first that reads back exactly.
         string? best = null;
         var bestErrors = int.MaxValue;
         foreach (var strategy in (EmphasisStrategy[])[EmphasisStrategy.Alternate, EmphasisStrategy.AsteriskOnly, EmphasisStrategy.Html])
         {
-            var writer = new InlineEmitter(text, bold, italic, context, new StringBuilder(), strategy);
+            var writer = new InlineEmitter(text, new Emphasis(bold, italic, strike), context, new StringBuilder(), strategy);
             writer.Emit(i, end, allowLinks: true);
             var candidate = writer.Output.ToString();
             var errors = CountMismatches(text, i, end, candidate);
@@ -234,6 +236,16 @@ public static partial class MarkdownWriter
     }
 
     private enum EmphasisStrategy { Alternate, AsteriskOnly, Html }
+
+    /// <summary>Per-character emphasis to write, by attribute: 'B'old, 'I'talic, 'S'trikethrough.</summary>
+    private sealed record Emphasis(bool[] Bold, bool[] Italic, bool[] Strike)
+    {
+        public static readonly char[] Attributes = ['B', 'I', 'S'];
+
+        public bool[] Of(char attr) => attr switch { 'B' => Bold, 'I' => Italic, _ => Strike };
+
+        public bool Same(int a, int b) => Bold[a] == Bold[b] && Italic[a] == Italic[b] && Strike[a] == Strike[b];
+    }
 
     /// <summary>Parses the written inline Markdown and counts non-whitespace characters whose text or style differ.</summary>
     private static int CountMismatches(RichText expected, int start, int end, string markdown)
@@ -254,7 +266,7 @@ public static partial class MarkdownWriter
     }
 
     /// <summary>Writes a range of rich text, opening and closing emphasis delimiters as properly nested pairs.</summary>
-    private sealed class InlineEmitter(RichText text, bool[] bold, bool[] italic, InlineContext context, StringBuilder output, EmphasisStrategy strategy)
+    private sealed class InlineEmitter(RichText text, Emphasis emphasis, InlineContext context, StringBuilder output, EmphasisStrategy strategy)
     {
         private readonly List<(char Attr, string Delimiter)> _open = [];
         private bool _lineStart = true;
@@ -273,26 +285,24 @@ public static partial class MarkdownWriter
                     var j = k + 1;
                     while (j < end && text.StyleAt(j).Link == link) j++;
                     // Emphasis covering the whole link stays outside it; the rest goes inside.
-                    var allBold = true;
-                    var allItalic = true;
-                    for (var m = k; m < j; m++)
-                    {
-                        allBold &= bold[m];
-                        allItalic &= italic[m];
-                    }
-                    Transition(allBold, allItalic, k, end);
+                    var (from, to) = (k, j);
+                    bool All(char attr) => Enumerable.Range(from, to - from).All(m => emphasis.Of(attr)[m]);
+                    var (allBold, allItalic, allStrike) = (All('B'), All('I'), All('S'));
+                    Transition(allBold, allItalic, allStrike, k, end);
                     if (IsAutolink(text, k, j, link))
                         output.Append('<').Append(text.Text[k..j]).Append('>');
                     else
                     {
                         var innerBold = new bool[text.Length];
                         var innerItalic = new bool[text.Length];
+                        var innerStrike = new bool[text.Length];
                         for (var m = k; m < j; m++)
                         {
-                            innerBold[m] = bold[m] && !allBold;
-                            innerItalic[m] = italic[m] && !allItalic;
+                            innerBold[m] = emphasis.Bold[m] && !allBold;
+                            innerItalic[m] = emphasis.Italic[m] && !allItalic;
+                            innerStrike[m] = emphasis.Strike[m] && !allStrike;
                         }
-                        var inner = new InlineEmitter(text, innerBold, innerItalic, context, new StringBuilder(), strategy) { _lineStart = false };
+                        var inner = new InlineEmitter(text, new Emphasis(innerBold, innerItalic, innerStrike), context, new StringBuilder(), strategy) { _lineStart = false };
                         inner.Emit(k, j, allowLinks: false);
                         inner.CloseAll();
                         output.Append('[').Append(inner.Output).Append("](").Append(Destination(link.Url, link.Title)).Append(')');
@@ -302,7 +312,7 @@ public static partial class MarkdownWriter
                     continue;
                 }
 
-                Transition(bold[k], italic[k], k, end);
+                Transition(emphasis.Bold[k], emphasis.Italic[k], emphasis.Strike[k], k, end);
                 k = EmitUnit(k, end);
             }
             CloseAll();
@@ -316,8 +326,9 @@ public static partial class MarkdownWriter
 
         private bool IsOpen(char attr) => _open.Any(o => o.Attr == attr);
 
-        private void Transition(bool wantBold, bool wantItalic, int k, int end)
+        private void Transition(bool wantBold, bool wantItalic, bool wantStrike, int k, int end)
         {
+            bool Want(char attr) => attr switch { 'B' => wantBold, 'I' => wantItalic, _ => wantStrike };
             var reopen = new List<char>();
             void Close(char attr)
             {
@@ -331,21 +342,21 @@ public static partial class MarkdownWriter
                 }
             }
 
-            if (IsOpen('I') && !wantItalic) Close('I');
-            if (IsOpen('B') && !wantBold) Close('B');
+            foreach (var attr in "SIB")
+                if (IsOpen(attr) && !Want(attr)) Close(attr);
 
-            var needed = new List<char>();
-            if (wantBold && !IsOpen('B') && !reopen.Contains('B')) needed.Add('B');
-            if (wantItalic && !IsOpen('I') && !reopen.Contains('I')) needed.Add('I');
-            needed.AddRange(reopen.Where(r => r == 'B' ? wantBold : wantItalic));
+            var needed = Emphasis.Attributes.Where(a => Want(a) && !IsOpen(a) && !reopen.Contains(a)).ToList();
+            needed.AddRange(reopen.Where(Want));
             // Open the attribute that lasts longer first, so it becomes the outer one and crossings are rarer.
-            // (On a tie italic goes outside, matching how CommonMark reads "***x***".)
-            foreach (var attr in needed.Distinct().OrderByDescending(a => RunEnd(a, k, end)).ThenBy(a => a == 'I' ? 0 : 1).ToList())
+            // (On a tie strikethrough goes outermost, then italic, matching how CommonMark reads "***x***".)
+            foreach (var attr in needed.Distinct().OrderByDescending(a => RunEnd(a, k, end)).ThenBy(a => a switch { 'S' => 0, 'I' => 1, _ => 2 }).ToList())
             {
                 // A delimiter directly after another '*' would merge into one run; switch to '_' there.
                 var underscore = strategy == EmphasisStrategy.Alternate && output.Length > 0 && output[^1] == '*';
                 var (opener, closer) = (attr, underscore, strategy == EmphasisStrategy.Html) switch
                 {
+                    ('S', _, true) => ("<del>", "</del>"),
+                    ('S', _, _) => ("~~", "~~"),
                     ('B', _, true) => ("<strong>", "</strong>"),
                     (_, _, true) => ("<em>", "</em>"),
                     ('B', false, _) => ("**", "**"),
@@ -360,7 +371,7 @@ public static partial class MarkdownWriter
 
         private int RunEnd(char attr, int k, int end)
         {
-            var arr = attr == 'B' ? bold : italic;
+            var arr = emphasis.Of(attr);
             var j = k;
             while (j < end && arr[j]) j++;
             return j;
@@ -378,7 +389,7 @@ public static partial class MarkdownWriter
             if (style.Code)
             {
                 var j = k + 1;
-                while (j < end && text.StyleAt(j) == style && bold[j] == bold[k] && italic[j] == italic[k]) j++;
+                while (j < end && text.StyleAt(j) == style && emphasis.Same(j, k)) j++;
                 output.Append(CodeSpan(text.Text[k..j].Replace('\n', ' ')));
                 _lineStart = false;
                 return j;
@@ -416,7 +427,7 @@ public static partial class MarkdownWriter
         if (link.Title is not null) return false;
         var s = text.Text[start..end];
         for (var k = start; k < end; k++)
-            if (text.StyleAt(k) is { Bold: true } or { Italic: true } or { Code: true } or { Image: not null } or { Html: true }) return false;
+            if (text.StyleAt(k) is { Bold: true } or { Italic: true } or { Strikethrough: true } or { Code: true } or { Image: not null } or { Html: true }) return false;
         if (s.Any(c => char.IsWhiteSpace(c) || c is '<' or '>')) return false;
         if (link.Url == s && AbsoluteUri().IsMatch(s)) return true;
         return link.Url == "mailto:" + s && s.Contains('@');
@@ -463,6 +474,12 @@ public static partial class MarkdownWriter
                 return;
             case '|' when context == InlineContext.TableCell:
                 sb.Append("\\|");
+                return;
+            case '~' when next == '~' || (sb.Length > 0 && sb[^1] == '~')
+                          || (k + 1 < end && text.StyleAt(k + 1).Strikethrough != text.StyleAt(k).Strikethrough)
+                          || (k > 0 && text.StyleAt(k - 1).Strikethrough != text.StyleAt(k).Strikethrough):
+                // A run of two tildes is a strikethrough delimiter, and so is one next to a "~~" we write.
+                sb.Append("\\~");
                 return;
             case '&':
                 if (EntityLike().IsMatch(text.Text.AsSpan(k, Math.Min(34, end - k)))) sb.Append("\\&");

@@ -31,6 +31,9 @@ public class RoundTripTests
         "1986\\. A great year.\n\n\\- not a list\n\n\\# not heading\n\n\\> not quote",
         "a  \nb",
         "* star list\n* items\n\n- dash list",
+        "Some ~~struck~~ text, ~~**bold** inside~~ and ~~*nested*~~; about ~5 of them, a~b.",
+        "| ~~a~~ | b |\n|---|---|\n| 1 | ~~[link](u)~~ |",
+        "Tags: <del>del</del> and <em>em</em>.",
     ];
 
     [Theory]
@@ -66,6 +69,10 @@ public class RoundTripTests
     [InlineData("back\\slash `tick`")]
     [InlineData("    leading spaces")]
     [InlineData("| pipe | at | start |")]
+    [InlineData("~~not struck~~")]
+    [InlineData("a ~~ b ~~ c")]
+    [InlineData("~~~")]
+    [InlineData("~ leading tilde")]
     public void PlainTextSurvivesSerialization(string plain)
     {
         var doc = new MarkdownDocument();
@@ -96,6 +103,47 @@ public class RoundTripTests
             if (text[i] == ' ') continue; // whitespace at boundaries may move outside the delimiters
             Assert.Equal(text.StyleAt(i), back.Text.StyleAt(i));
         }
+    }
+
+    [Theory]
+    [InlineData("~~gone~~", "gone", true)]
+    [InlineData("<del>gone</del>", "gone", true)]
+    [InlineData("<s>gone</s>", "gone", true)]
+    [InlineData("~one~", "~one~", false)]
+    public void StrikethroughParses(string md, string text, bool struck)
+    {
+        var p = Assert.IsType<ParagraphBlock>(Assert.Single(MarkdownParser.Parse(md).Blocks));
+        Assert.Equal(text, p.Text.Text);
+        Assert.All(p.Text.Runs(), r => Assert.Equal(struck, r.Style.Strikethrough));
+    }
+
+    [Fact]
+    public void StrikethroughIsWrittenWithTildes()
+    {
+        var text = new RichText();
+        text.Append("keep ", InlineStyle.Plain);
+        text.Append("drop", new InlineStyle(Strikethrough: true));
+        text.Append(" and ", InlineStyle.Plain);
+        text.Append("both", new InlineStyle(Bold: true, Strikethrough: true));
+        text.Append(" ~5", InlineStyle.Plain);
+        var doc = new MarkdownDocument();
+        doc.Blocks.Add(new ParagraphBlock(text));
+        Assert.Equal("keep ~~drop~~ and ~~**both**~~ ~5\n", MarkdownWriter.Write(doc));
+    }
+
+    [Fact]
+    public void LiteralTildeNextToStrikethroughIsEscaped()
+    {
+        var text = new RichText();
+        text.Append("~", InlineStyle.Plain);
+        text.Append("x", new InlineStyle(Strikethrough: true));
+        text.Append("~", InlineStyle.Plain);
+        var doc = new MarkdownDocument();
+        doc.Blocks.Add(new ParagraphBlock(text));
+        var md = MarkdownWriter.Write(doc);
+        var p = Assert.IsType<ParagraphBlock>(Assert.Single(MarkdownParser.Parse(md).Blocks));
+        Assert.Equal("~x~", p.Text.Text);
+        Assert.Equal([false, true, false], Enumerable.Range(0, 3).Select(i => p.Text.StyleAt(i).Strikethrough));
     }
 
     [Fact]

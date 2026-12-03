@@ -84,7 +84,7 @@ public sealed class SourceEditor : TextEditor
     private sealed class MarkdownColorizer(SourceEditor owner) : DocumentColorizingTransformer
     {
         private readonly List<(int Start, int End, int Level)> _headings = [];
-        private readonly List<(int Start, int End, bool Bold, int DelimiterLength)> _emphasis = [];
+        private readonly List<(int Start, int End, char Kind, int DelimiterLength)> _emphasis = [];
 
         public void Update(string text)
         {
@@ -105,7 +105,7 @@ public sealed class SourceEditor : TextEditor
                     _headings.Add((h.Span.Start, h.Span.End, h.Level));
             }
             foreach (var em in ast.Descendants<EmphasisInline>())
-                _emphasis.Add((em.Span.Start, em.Span.End, em.DelimiterCount >= 2, em.DelimiterCount));
+                _emphasis.Add((em.Span.Start, em.Span.End, em.DelimiterChar == '~' ? 'S' : em.DelimiterCount >= 2 ? 'B' : 'I', em.DelimiterCount));
         }
 
         protected override void ColorizeLine(DocumentLine line)
@@ -133,17 +133,25 @@ public sealed class SourceEditor : TextEditor
                 }
             }
 
-            foreach (var (start, endInclusive, bold, delim) in _emphasis)
+            foreach (var (start, endInclusive, kind, delim) in _emphasis)
             {
                 var end = endInclusive + 1;
                 if (end <= lineStart || start >= lineEnd) continue;
-                var s = Math.Max(start, lineStart);
-                var e2 = Math.Min(end, lineEnd);
-                ChangeLinePart(s, e2, e =>
+                if (kind == 'S')
                 {
-                    var tf = e.TextRunProperties.Typeface;
-                    e.TextRunProperties.SetTypeface(bold ? WithWeight(tf, FontWeight.Bold) : new Typeface(tf.FontFamily, FontStyle.Italic, tf.Weight));
-                });
+                    // Strike through the content only: struck delimiters are hard to read.
+                    var s = Math.Max(start + delim, lineStart);
+                    var e2 = Math.Min(end - delim, lineEnd);
+                    if (e2 > s) ChangeLinePart(s, e2, e => e.TextRunProperties.SetTextDecorations(TextDecorations.Strikethrough));
+                }
+                else
+                {
+                    ChangeLinePart(Math.Max(start, lineStart), Math.Min(end, lineEnd), e =>
+                    {
+                        var tf = e.TextRunProperties.Typeface;
+                        e.TextRunProperties.SetTypeface(kind == 'B' ? WithWeight(tf, FontWeight.Bold) : new Typeface(tf.FontFamily, FontStyle.Italic, tf.Weight));
+                    });
+                }
                 // Delimiters stay visible, just muted.
                 if (start >= lineStart && start + delim <= lineEnd)
                     ChangeLinePart(start, start + delim, e => e.TextRunProperties.SetForegroundBrush(Palette.Muted(owner)));

@@ -4,7 +4,7 @@ namespace MarkdownMini.Tests;
 
 public class FuzzTests
 {
-    private static readonly string[] Words = ["alpha", "beta", "x", "go", "2024", "end.", "(paren)", "quote\"", "a-b", "über", "q?"];
+    private static readonly string[] Words = ["alpha", "beta", "x", "go", "2024", "end.", "(paren)", "quote\"", "a-b", "über", "q?", "~5", "a~~b"];
 
     [Fact]
     public void RandomlyStyledTextRoundTrips()
@@ -20,7 +20,7 @@ public class FuzzTests
             {
                 if (w > 0 && rng.Next(4) != 0) text.Append(" ", InlineStyle.Plain);
                 var style = new InlineStyle(Bold: rng.Next(3) == 0, Italic: rng.Next(3) == 0, Code: rng.Next(8) == 0,
-                    Link: rng.Next(6) == 0 ? links[rng.Next(links.Length)] : null);
+                    Strikethrough: rng.Next(4) == 0, Link: rng.Next(6) == 0 ? links[rng.Next(links.Length)] : null);
                 text.Append(Words[rng.Next(Words.Length)], style);
             }
             // Spaces between equally styled words take that style, as an editor would produce.

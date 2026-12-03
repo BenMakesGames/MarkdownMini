@@ -2,10 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MarkdownMini.Documents;
 using MarkdownMini.Util;
 
@@ -38,6 +40,7 @@ public sealed class MainWindow : Window
     private TabItem? _settingsTab;
     private TabItem? _aboutTab;
     private bool _closingConfirmed;
+    private WindowState _restoreState = WindowState.Normal;
     private int _untitledCounter;
 
     public MainWindow()
@@ -58,16 +61,12 @@ public sealed class MainWindow : Window
                     Header = "_File",
                     ItemsSource = new object[]
                     {
-                        Item("_New", NewDocument, Key.N),
-                        Item("_Open…", () => _ = OpenAsync(), Key.O),
+                        Item("_New", MenuIcons.New, NewDocument, Key.N),
+                        Item("_Open…", MenuIcons.Open, () => _ = OpenAsync(), Key.O),
                         new Separator(),
-                        Item("_Save", () => _ = SaveAsync(CurrentDocument, saveAs: false), Key.S),
-                        Item("Save _As…", () => _ = SaveAsync(CurrentDocument, saveAs: true), Key.S, KeyModifiers.Shift),
-                        Item("_Close", () => _ = CloseTabAsync(_tabs.SelectedItem as TabItem), Key.W),
-                        new Separator(),
-                        Item("Se_ttings", OpenSettings, Key.OemComma),
-                        new Separator(),
-                        Item("_Quit", Close, Key.Q),
+                        Item("_Save", MenuIcons.Save, () => _ = SaveAsync(CurrentDocument, saveAs: false), Key.S),
+                        Item("Save _As…", MenuIcons.SaveAs, () => _ = SaveAsync(CurrentDocument, saveAs: true), Key.S, KeyModifiers.Shift),
+                        Item("_Close", MenuIcons.Close, () => _ = CloseTabAsync(_tabs.SelectedItem as TabItem), Key.W),
                     },
                 },
             },
@@ -82,15 +81,19 @@ public sealed class MainWindow : Window
         _sourceToggle.Click += (_, _) => SetMode(EditorMode.Source);
         _wysiwygToggle.Click += (_, _) => SetMode(EditorMode.Wysiwyg);
         var aboutButton = new Button { Content = "?", Margin = new Thickness(8, 0, 0, 0), Focusable = false };
-        aboutButton.Classes.Add("about");
+        aboutButton.Classes.Add("round");
         ToolTip.SetTip(aboutButton, "About MarkdownMini");
         aboutButton.Click += (_, _) => OpenAbout();
+        var settingsButton = new Button { Content = MenuIcons.Settings.Create(), Margin = new Thickness(4, 0, 0, 0), Focusable = false };
+        settingsButton.Classes.Add("round");
+        ToolTip.SetTip(settingsButton, $"Settings ({PlatformKeys.CommandLabel}+,)");
+        settingsButton.Click += (_, _) => OpenSettings();
         var toggle = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 4),
-            Children = { _sourceToggle, _wysiwygToggle, aboutButton },
+            Children = { _sourceToggle, _wysiwygToggle, aboutButton, settingsButton },
         };
 
         var top = new DockPanel();
@@ -109,6 +112,8 @@ public sealed class MainWindow : Window
         };
 
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.E), Command = new RelayCommand(() => ToggleMode()) });
+        KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.OemComma), Command = new RelayCommand(OpenSettings) });
+        KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.Q), Command = new RelayCommand(Close) });
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.Tab), Command = new RelayCommand(() => CycleTab(1)) });
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.Tab, KeyModifiers.Shift), Command = new RelayCommand(() => CycleTab(-1)) });
 
@@ -117,12 +122,12 @@ public sealed class MainWindow : Window
         UpdateChrome();
     }
 
-    private MenuItem Item(string header, Action action, Key key, KeyModifiers extra = KeyModifiers.None)
+    private MenuItem Item(string header, MenuIcon.Glyph icon, Action action, Key key, KeyModifiers extra = KeyModifiers.None)
     {
         var gesture = PlatformKeys.Gesture(key, extra);
         var command = new RelayCommand(action);
         KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = command });
-        return new MenuItem { Header = header, Command = command, InputGesture = gesture };
+        return new MenuItem { Header = header, Icon = icon.Create(), Command = command, InputGesture = gesture };
     }
 
     public int TabCount => _tabs.Items.Count;
@@ -150,6 +155,7 @@ public sealed class MainWindow : Window
         TabItem? tab = null;
         var header = new TabHeader(() => _ = CloseTabAsync(tab));
         tab = AddTab(doc, header);
+        tab.ContextRequested += (_, e) => OnDocumentTabContextRequested(tab, doc, e);
         doc.StateChanged += (_, _) => UpdateChrome();
         doc.ActivationRequested += (_, _) => _tabs.SelectedItem = tab;
         doc.OpenFileRequested += (_, path) => OpenPath(path);
@@ -196,6 +202,21 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>Un-minimizes the window (to how it was) and brings it in front of other apps.</summary>
+    public void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = _restoreState;
+        Activate();
+        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { } handle) SingleInstance.SetForeground(handle.Handle);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && change.GetNewValue<WindowState>() != WindowState.Minimized)
+            _restoreState = change.GetNewValue<WindowState>();
+    }
+
     private static StringComparison PathComparison =>
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -215,6 +236,22 @@ public sealed class MainWindow : Window
     private void OpenSettings() => OpenSingletonTab(ref _settingsTab, "Settings", () => new SettingsView());
 
     internal void OpenAbout() => OpenSingletonTab(ref _aboutTab, "About", () => new AboutView());
+
+    /// <summary>
+    /// The right-click menu on a document's tab. Settings and About tabs have none. The request bubbles up from the
+    /// tab's content too, so only one from the header opens it.
+    /// </summary>
+    private void OnDocumentTabContextRequested(TabItem tab, DocumentView doc, ContextRequestedEventArgs e)
+    {
+        if (e.Source is not Visual source || source.GetSelfAndVisualAncestors().Contains(doc)) return;
+        e.Handled = true;
+        var path = doc.FilePath;
+        var copy = new MenuItem { Header = "Copy Path", Icon = MenuIcons.CopyPath.Create(), IsEnabled = path is not null };
+        copy.Click += (_, _) => { if (path is not null) _ = Clipboard?.SetTextAsync(path); };
+        var reveal = new MenuItem { Header = FileReveal.Label, Icon = MenuIcons.RevealFile.Create(), IsEnabled = path is not null };
+        reveal.Click += (_, _) => { if (path is not null) FileReveal.Reveal(path); };
+        new ContextMenu { ItemsSource = new object[] { copy, reveal } }.Open(tab);
+    }
 
     /// <summary>Selects the tab if it's open, otherwise creates it.</summary>
     private void OpenSingletonTab(ref TabItem? slot, string title, Func<Control> create)

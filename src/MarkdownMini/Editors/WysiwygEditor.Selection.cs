@@ -364,6 +364,9 @@ public sealed partial class WysiwygEditor
             case Key.I when cmd:
                 ToggleRangeItalic();
                 break;
+            case Key.X when cmd && shift:
+                ToggleRangeStrikethrough();
+                break;
             case Key.OemTilde when cmd:
                 ToggleRangeCode();
                 break;
@@ -430,6 +433,7 @@ public sealed partial class WysiwygEditor
 
     private void ToggleRangeBold() => ToggleRangeStyle(s => s.Bold, (s, on) => s with { Bold = on });
     private void ToggleRangeItalic() => ToggleRangeStyle(s => s.Italic, (s, on) => s with { Italic = on });
+    private void ToggleRangeStrikethrough() => ToggleRangeStyle(s => s.Strikethrough, (s, on) => s with { Strikethrough = on });
     private void ToggleRangeCode() => ToggleRangeStyle(s => s.Code, (s, on) => s with { Code = on });
 
     private void ToggleRangeStyle(Func<InlineStyle, bool> get, Func<InlineStyle, bool, InlineStyle> set)

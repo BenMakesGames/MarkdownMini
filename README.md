@@ -25,3 +25,7 @@ dotnet run --project src/MarkdownMini
 ```
 
 On Windows, `scripts/publish.ps1` builds a single `.exe`, in `publish/singlefile`, which runs without .NET installed.
+
+## Credits
+
+Menu icons are from Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), used under the MIT License.

@@ -271,6 +271,26 @@ public class SelectionUiTests
             Save("all", (w, e) => (At(w, e, 1, 20), At(w, e, 17, 4)));
             Save("code", (w, e) => (At(w, e, 1, 20), At(w, e, 16, 18)));
             Save("cells", (w, e) => (At(w, e, 7, 0), At(w, e, 11, 0)));
+
+            // Right-click menus, with a submenu open where one is named.
+            void SaveMenu(string name, int view, string? submenu)
+            {
+                var (w, editor) = MakeEditor(markdown);
+                w.Height = 1000;
+                Dispatcher.UIThread.RunJobs();
+                Click(w, At(w, editor, view, 1), MouseButton.Right);
+                if (submenu is not null)
+                {
+                    var item = w.GetVisualDescendants().OfType<MenuItem>().Single(i => i.Header as string == submenu);
+                    Click(w, item.TranslatePoint(new Rect(item.Bounds.Size).Center, w)!.Value);
+                }
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                w.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"menu-{name}-{(dark ? "dark" : "light")}.png"));
+                w.Close();
+            }
+            SaveMenu("text", 1, "Insert");
+            SaveMenu("table", 10, "Table");
+            SaveMenu("list", 2, "Paragraph style");
         }
         Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
     }
