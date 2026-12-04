@@ -9,9 +9,10 @@ namespace MarkdownMini.Editors;
 /// has focus (on Windows, <c>ImmAssociateContext(hwnd, NULL)</c>), and text from those sources goes nowhere.
 /// </summary>
 /// <remarks>
-/// Committed text still arrives as an ordinary <c>TextInput</c> event, so it becomes a normal edit. Text being
-/// composed isn't drawn inline (<see cref="SupportsPreedit"/> is false); the IME shows it in its own window,
-/// placed at <see cref="CursorRectangle"/>.
+/// Committed text arrives as an ordinary <c>TextInput</c> event, so it becomes a normal edit. Text being composed
+/// is drawn inline by the editor (preedit) and isn't in the model until then. Preedit is required, not a nicety:
+/// on Windows, Avalonia hides the IME's own composition window, and the emoji panel composes every emoji picked
+/// until it closes, so without preedit nothing would show until then.
 /// </remarks>
 internal sealed class InlineEditorInputClient(InlineEditor editor) : TextInputMethodClient
 {
@@ -19,13 +20,17 @@ internal sealed class InlineEditorInputClient(InlineEditor editor) : TextInputMe
 
     public override Visual TextViewVisual => editor;
 
-    public override bool SupportsPreedit => false;
+    public override bool SupportsPreedit => true;
 
     public override bool SupportsSurroundingText => true;
 
     public override string SurroundingText => editor.Text.Text;
 
-    public override Rect CursorRectangle => editor.Bounds.Width > 0 ? editor.CaretRectAt(editor.CaretOffset) : default;
+    public override Rect CursorRectangle => editor.Bounds.Width > 0 ? editor.CaretRect() : default;
+
+    public override void SetPreeditText(string? preeditText) => editor.SetPreedit(preeditText, null);
+
+    public override void SetPreeditText(string? preeditText, int? cursorPos) => editor.SetPreedit(preeditText, cursorPos);
 
     /// <summary>
     /// The selection within <see cref="SurroundingText"/>. While a selection spans several blocks it is reported as
@@ -53,6 +58,9 @@ internal sealed class InlineEditorInputClient(InlineEditor editor) : TextInputMe
         RaiseSurroundingTextChanged();
         if (!_settingSelection) RaiseSelectionChanged(); // don't echo the input method's own change back to it
     }
+
+    /// <summary>Called by the editor when only the caret's place on screen changed (the composition did).</summary>
+    public void CursorMoved() => RaiseCursorRectangleChanged();
 
     /// <summary>Asks for the on-screen keyboard (on a touch device).</summary>
     public void RequestInputPane() => RaiseInputPaneActivationRequested();

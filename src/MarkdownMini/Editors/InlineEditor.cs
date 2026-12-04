@@ -113,6 +113,15 @@ public sealed class InlineEditor : Control, IEditableView
     private ViewRange? _range;
     private readonly InlineEditorInputClient _inputClient;
 
+    /// <summary>
+    /// Text an input method is composing (an IME, or emoji picked in the Windows emoji panel, which stay
+    /// uncommitted until the panel closes). It is shown at the caret, underlined, but isn't part of
+    /// <see cref="Text"/>: the input method commits it as ordinary text input. Offsets everywhere else are offsets
+    /// into <see cref="Text"/>; <see cref="ToDisplay"/> and <see cref="FromDisplay"/> convert to and from the layout.
+    /// </summary>
+    private string? _preedit;
+    private int _preeditCursor;
+
     static InlineEditor()
     {
         // Being an input method client is what lets IMEs and the Windows emoji panel insert text here.
@@ -190,27 +199,43 @@ public sealed class InlineEditor : Control, IEditableView
         var size = BaseFontSize;
         var baseTypeface = new Typeface(Palette.BodyFont, FontStyle.Normal, BaseBold ? FontWeight.Bold : FontWeight.Normal);
 
-        var overrides = new List<ValueSpan<TextRunProperties>>();
-        foreach (var (start, length, style) in Text.Runs())
+        TextRunProperties Properties(InlineStyle style, bool underline)
         {
-            if (style == InlineStyle.Plain) continue;
             var weight = style.Bold || BaseBold ? FontWeight.Bold : FontWeight.Normal;
             var fontStyle = style.Italic ? FontStyle.Italic : FontStyle.Normal;
             var family = style.Code || style.Html ? Palette.MonoFont : Palette.BodyFont;
             var runSize = style.Code || style.Html ? size * 0.88 : size;
             IBrush brush = style.Link is not null || style.Image is not null ? accent : style.Html ? muted : fg;
-            TextDecorationCollection? decorations = (style.Link is not null, style.Strikethrough) switch
+            TextDecorationCollection? decorations = (underline || style.Link is not null, style.Strikethrough) switch
             {
                 (true, true) => [.. TextDecorations.Underline, .. TextDecorations.Strikethrough],
                 (true, false) => TextDecorations.Underline,
                 (false, true) => TextDecorations.Strikethrough,
                 _ => null,
             };
-            overrides.Add(new ValueSpan<TextRunProperties>(start, length,
-                new GenericTextRunProperties(new Typeface(family, fontStyle, weight), runSize, decorations, brush, style.Code ? codeBg : null)));
+            return new GenericTextRunProperties(new Typeface(family, fontStyle, weight), runSize, decorations, brush, style.Code ? codeBg : null);
+        }
+
+        var at = PreeditAt;
+        var preeditLength = _preedit?.Length ?? 0;
+        var overrides = new List<ValueSpan<TextRunProperties>>();
+        foreach (var (start, length, style) in Text.Runs())
+        {
+            if (style == InlineStyle.Plain) continue;
+            var props = Properties(style, false);
+            var end = start + length;
+            // A run the composition sits inside is split around it.
+            if (start < at) overrides.Add(new ValueSpan<TextRunProperties>(start, Math.Min(end, at) - start, props));
+            if (end > at) overrides.Add(new ValueSpan<TextRunProperties>(Math.Max(start, at) + preeditLength, end - Math.Max(start, at), props));
         }
 
         var display = Text.Text.Replace(RichText.ObjectChar, ImageGlyph);
+        if (_preedit is not null)
+        {
+            display = display.Insert(at, _preedit);
+            overrides.Add(new ValueSpan<TextRunProperties>(at, preeditLength, Properties(TypingStyle(), true)));
+            overrides.Sort((a, b) => a.Start.CompareTo(b.Start));
+        }
         var maxWidth = Math.Min(width, MaxLayoutWidth);
         _layout = new TextLayout(display, baseTypeface, size, fg, Alignment, TextWrapping.Wrap, TextTrimming.None,
             null, FlowDirection.LeftToRight, double.IsFinite(maxWidth) ? Math.Max(1, maxWidth) : double.PositiveInfinity,
@@ -244,14 +269,14 @@ public sealed class InlineEditor : Control, IEditableView
         {
             var (from, to) = _range is { } range ? (Math.Min(range.From, Text.Length), Math.Min(range.To, Text.Length)) : (SelectionStart, SelectionEnd);
             if (to > from && !(_range is null && _host.HasRange))
-                foreach (var rect in layout.HitTestTextRange(from, to - from))
+                foreach (var rect in layout.HitTestTextRange(ToDisplay(from), ToDisplay(to) - ToDisplay(from)))
                     context.FillRectangle(brush, rect.Width < 4 ? rect.WithWidth(4) : rect);
             // The line break at the end is selected too.
             if (_range is { Continues: true })
                 context.FillRectangle(brush, CaretRectAt(Text.Length).WithWidth(BaseFontSize / 3));
         }
 
-        if (Text.IsEmpty && Placeholder is not null)
+        if (Text.IsEmpty && _preedit is null && Placeholder is not null)
         {
             using var ph = new TextLayout(Placeholder, new Typeface(Palette.BodyFont, FontStyle.Italic, BaseBold ? FontWeight.Bold : FontWeight.Normal),
                 BaseFontSize, Palette.Muted(this), Alignment, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, null,
@@ -268,14 +293,42 @@ public sealed class InlineEditor : Control, IEditableView
         }
     }
 
-    private Rect CaretRect() => CaretRectAt(_caret);
+    /// <summary>Where the caret is drawn: inside the composition while there is one.</summary>
+    internal Rect CaretRect() => _preedit is null ? CaretRectAt(_caret) : DisplayRectAt(PreeditAt + _preeditCursor);
 
-    public Rect CaretRectAt(int offset)
+    public Rect CaretRectAt(int offset) => DisplayRectAt(ToDisplay(Math.Min(offset, Text.Length)));
+
+    private Rect DisplayRectAt(int displayOffset)
     {
         var layout = EnsureLayout(Bounds.Width);
-        var rect = layout.HitTestTextPosition(Math.Min(offset, Text.Length));
+        var rect = layout.HitTestTextPosition(displayOffset);
         if (rect.Height <= 0) rect = rect.WithHeight(LineHeight);
         return rect;
+    }
+
+    // ------------------------------------------------------------------ input method composition
+
+    /// <summary>Where in <see cref="Text"/> the composition is shown.</summary>
+    private int PreeditAt => Math.Min(_caret, Text.Length);
+
+    /// <summary>The layout offset of an offset into <see cref="Text"/>.</summary>
+    private int ToDisplay(int offset) => _preedit is not null && offset > PreeditAt ? offset + _preedit.Length : offset;
+
+    /// <summary>The offset into <see cref="Text"/> of a layout offset; a point inside the composition maps to where it is shown.</summary>
+    private int FromDisplay(int offset) =>
+        _preedit is null || offset <= PreeditAt ? offset : Math.Max(PreeditAt, offset - _preedit.Length);
+
+    /// <summary>Shows (or, given null or "", removes) the text an input method is composing.</summary>
+    internal void SetPreedit(string? text, int? cursor)
+    {
+        text = string.IsNullOrEmpty(text) ? null : text;
+        var cursorAt = text is null ? 0 : Math.Clamp(cursor ?? text.Length, 0, text.Length);
+        if (text == _preedit && cursorAt == _preeditCursor) return;
+        _preedit = text;
+        _preeditCursor = cursorAt;
+        _caretVisible = true;
+        InvalidateLayout();
+        _inputClient.CursorMoved();
     }
 
     // ------------------------------------------------------------------ IEditableView
@@ -303,7 +356,7 @@ public sealed class InlineEditor : Control, IEditableView
         var lines = layout.TextLines;
         if (lines.Count == 0) return 0;
         var y = direction == NavDirection.Down ? lines[0].Height / 2 : layout.Height - lines[^1].Height / 2;
-        return Math.Clamp(layout.HitTestPoint(new Point(x, y)).TextPosition, 0, Text.Length);
+        return Math.Clamp(FromDisplay(layout.HitTestPoint(new Point(x, y)).TextPosition), 0, Text.Length);
     }
 
     public int? Move(int offset, CaretMove move, double x)
@@ -329,11 +382,11 @@ public sealed class InlineEditor : Control, IEditableView
     private int? AdjacentLine(int offset, int direction, double x)
     {
         var layout = EnsureLayout(Bounds.Width);
-        var target = layout.GetLineIndexFromCharacterIndex(offset, false) + direction;
+        var target = layout.GetLineIndexFromCharacterIndex(ToDisplay(offset), false) + direction;
         if (target < 0 || target >= layout.TextLines.Count) return null;
         var caret = CaretRectAt(offset);
         var y = direction < 0 ? caret.Top - 2 : caret.Bottom + 2;
-        return Math.Clamp(layout.HitTestPoint(new Point(x, y)).TextPosition, 0, Text.Length);
+        return Math.Clamp(FromDisplay(layout.HitTestPoint(new Point(x, y)).TextPosition), 0, Text.Length);
     }
 
     public void ShowRange(ViewRange? range)
@@ -406,7 +459,7 @@ public sealed class InlineEditor : Control, IEditableView
     private int HitTest(Point p)
     {
         var layout = EnsureLayout(Bounds.Width);
-        return Math.Clamp(layout.HitTestPoint(p).TextPosition, 0, Text.Length);
+        return Math.Clamp(FromDisplay(layout.HitTestPoint(p).TextPosition), 0, Text.Length);
     }
 
     // ------------------------------------------------------------------ editing primitives
@@ -707,17 +760,18 @@ public sealed class InlineEditor : Control, IEditableView
     private int LineStart(int pos)
     {
         var layout = EnsureLayout(Bounds.Width);
-        var line = layout.TextLines[layout.GetLineIndexFromCharacterIndex(pos, false)];
-        return line.FirstTextSourceIndex;
+        var line = layout.TextLines[layout.GetLineIndexFromCharacterIndex(ToDisplay(pos), false)];
+        return FromDisplay(line.FirstTextSourceIndex);
     }
 
     private int LineEnd(int pos)
     {
         var layout = EnsureLayout(Bounds.Width);
-        var line = layout.TextLines[layout.GetLineIndexFromCharacterIndex(pos, false)];
-        var end = line.FirstTextSourceIndex + line.Length;
+        var line = layout.TextLines[layout.GetLineIndexFromCharacterIndex(ToDisplay(pos), false)];
+        var end = FromDisplay(line.FirstTextSourceIndex + line.Length);
+        var lineStart = FromDisplay(line.FirstTextSourceIndex);
         // Stay before the trailing hard break / wrap whitespace.
-        while (end > line.FirstTextSourceIndex && end <= Text.Length && end > 0 && (Text[end - 1] == '\n' || (end < Text.Length && Text[end - 1] == ' ')))
+        while (end > lineStart && end <= Text.Length && end > 0 && (Text[end - 1] == '\n' || (end < Text.Length && Text[end - 1] == ' ')))
             end--;
         return Math.Min(end, Text.Length);
     }
@@ -848,10 +902,11 @@ public sealed class InlineEditor : Control, IEditableView
         // Tooltip for links and images.
         var layout = EnsureLayout(Bounds.Width);
         var hit = layout.HitTestPoint(p);
+        var index = FromDisplay(hit.TextPosition);
         string? tip = null;
-        if (hit.IsInside && hit.TextPosition < Text.Length)
+        if (hit.IsInside && index < Text.Length)
         {
-            var style = Text.StyleAt(hit.TextPosition);
+            var style = Text.StyleAt(index);
             if (style.Image is { } img) tip = $"Image: {img.Alt}\n{img.Url}";
             if (style.Link is { } link) tip = (tip is null ? "" : tip + "\n") + $"{link.Url}\n{PlatformKeys.CommandLabel}+Click to open";
         }

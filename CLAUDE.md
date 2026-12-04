@@ -33,11 +33,13 @@ Newly written Markdown uses ATX headings, `-` bullets, `**bold**`, `*italic*`, `
 - **Tab right-click menu**: document tabs only (not Settings / About): *Copy Path* and *Open in Explorer* (*Reveal in Finder* on macOS, *Open Containing Folder* on Linux), both disabled until the file is saved.
 - **One process, one window**: a later launch sends its files to the running instance (`SingleInstance`), which opens each in a tab (or focuses its existing tab) and comes to the front; a launch with no files just brings the window forward. If the running instance can't be reached (e.g. it's elevated), the launch runs on its own; settings changes still apply live in every instance.
 
-Known limitations: images inside a line of text show as a ▣ placeholder (only an image on its own line is rendered); text being composed in an IME shows in the IME's own window, not inline (`SupportsPreedit` is false).
+Known limitation: images inside a line of text show as a ▣ placeholder (only an image on its own line is rendered).
 
 ## Text input
 
 Every view that takes typed text must be an Avalonia input method client, or IMEs, the Windows emoji panel (Win+.) and touch keyboards can't reach it: without one, Avalonia detaches the window's input context. `InlineEditor` provides `InlineEditorInputClient`; code blocks are `TextBox`es and the source view is AvaloniaEdit, which have their own. Committed IME text arrives as an ordinary `TextInput` event.
+
+A client must also support preedit (text being composed), or that text is invisible: on Windows, Avalonia hides the IME's own composition window, and the emoji panel composes every emoji picked until the panel closes. `InlineEditor` draws the composition underlined at the caret without putting it in the model. AvaloniaEdit's client ignores preedit, so `SourceEditor` swaps in `SourceInputClient`, which wraps it and shows the composition through a zero-length `PreeditGenerator` element (code blocks' `TextBox`es handle preedit themselves).
 
 On Windows each `WM_CHAR` is its own `TextInput`, so an emoji typed as keystrokes arrives as two surrogate halves; `WysiwygEditor` joins them (`SurrogateJoiner`) before any view sees them. Arrow keys and Delete step over whole grapheme clusters; Backspace removes a whole emoji sequence but other clusters one code point at a time, as browsers do.
 

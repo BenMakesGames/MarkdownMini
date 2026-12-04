@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
@@ -16,11 +17,24 @@ namespace MarkdownMini.Editors;
 public sealed class SourceEditor : TextEditor
 {
     private readonly MarkdownColorizer _colorizer;
+    private readonly SourceInputClient _inputClient;
+    private readonly PreeditGenerator _preedit = new();
 
     protected override Type StyleKeyOverride => typeof(TextEditor);
 
     public SourceEditor()
     {
+        _inputClient = new SourceInputClient(this);
+        TextArea.TextView.ElementGenerators.Add(_preedit);
+        // The text area offers AvaloniaEdit's client as the request bubbles up through here; offer ours instead.
+        AddHandler(TextInputMethodClientRequestedEvent, (_, e) =>
+        {
+            if (e.Client is { } client && !ReferenceEquals(client, _inputClient))
+            {
+                _inputClient.Wrap(client);
+                e.Client = _inputClient;
+            }
+        }, RoutingStrategies.Bubble);
         ApplyFont();
         WordWrap = true;
         ShowLineNumbers = false;
@@ -64,9 +78,25 @@ public sealed class SourceEditor : TextEditor
         Foreground = Palette.Foreground(this);
         TextArea.SelectionBrush = Palette.Brush(this, "MdSelection");
         TextArea.SelectionForeground = null;
-        TextArea.Caret.CaretBrush = Palette.Foreground(this);
+        TextArea.Caret.CaretBrush = CaretBrush();
         TextArea.TextView.Redraw();
     }
+
+    // While composing, the caret is drawn inside the composition instead (see PreeditGenerator).
+    private IBrush CaretBrush() => _preedit.Text is null ? Palette.Foreground(this) : Brushes.Transparent;
+
+    /// <summary>Shows (or, given null or "", removes) the text an input method is composing, at the caret.</summary>
+    internal void SetPreedit(string? text, int? cursor)
+    {
+        text = string.IsNullOrEmpty(text) ? null : text;
+        var cursorAt = text is null ? 0 : Math.Clamp(cursor ?? text.Length, 0, text.Length);
+        if (!_preedit.Set(text, cursorAt, TextArea.Caret.Offset)) return;
+        TextArea.Caret.CaretBrush = CaretBrush();
+        TextArea.TextView.Redraw();
+    }
+
+    /// <summary>The text an input method is composing, if any (for tests).</summary>
+    internal string? Preedit => _preedit.Text;
 
     public void SetTextPreservingUndo(string text)
     {

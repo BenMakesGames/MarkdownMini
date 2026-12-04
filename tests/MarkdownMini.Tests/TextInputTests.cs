@@ -92,6 +92,70 @@ public class TextInputTests
     }
 
     [AvaloniaFact]
+    public void CompositionIsShownButNotInTheTextUntilCommitted()
+    {
+        var (w, editor) = MakeEditor("Hi there\n");
+        Press(w, Key.Right);
+        Press(w, Key.Right);
+        var client = RequestClient(w)!;
+        Assert.True(client.SupportsPreedit);
+        var before = client.CursorRectangle;
+
+        // The Windows emoji panel composes every emoji picked until it closes.
+        client.SetPreeditText("😀", null);
+        client.SetPreeditText("😀😀", null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Hi there\n", editor.GetMarkdown());
+        Assert.Equal("Hi there", client.SurroundingText);
+        Assert.True(client.CursorRectangle.X > before.X); // the caret is after the composition
+
+        client.SetPreeditText(null, null);
+        Input(w, "😀😀");
+        Assert.Equal("Hi😀😀 there\n", editor.GetMarkdown());
+    }
+
+    [AvaloniaFact]
+    public void SourceViewShowsCompositionButKeepsItOutOfTheDocument()
+    {
+        var source = new SourceEditor { Text = "# Hi there\n" };
+        var w = new Window { Width = 800, Height = 600, Content = source };
+        w.Show();
+        source.TextArea.Focus();
+        source.CaretOffset = 4;
+        Dispatcher.UIThread.RunJobs();
+
+        var client = RequestClient(w)!;
+        Assert.True(client.SupportsPreedit);
+        Assert.Same(source.TextArea, client.TextViewVisual);
+        Assert.Equal("# Hi there", client.SurroundingText);
+
+        client.SetPreeditText("😀😀", null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("😀😀", source.Preedit);
+        Assert.Equal("# Hi there\n", source.Text);
+
+        client.SetPreeditText(null, null);
+        Input(w, "😀😀");
+        Assert.Null(source.Preedit);
+        Assert.Equal("# Hi😀😀 there\n", source.Text);
+    }
+
+    [AvaloniaFact]
+    public void ClickingAfterACompositionMapsToTheText()
+    {
+        var (w, editor) = MakeEditor("ab\n");
+        Press(w, Key.Right);
+        var client = RequestClient(w)!;
+        var endBefore = ((InlineEditor)client.TextViewVisual).CaretRectAt(2);
+        client.SetPreeditText("xyz", 1);
+        Dispatcher.UIThread.RunJobs();
+        var view = (InlineEditor)client.TextViewVisual;
+        Assert.True(view.CaretRectAt(2).X > endBefore.X); // "b" moved right of the composition
+        Assert.Equal(2, view.OffsetAt(view.CaretRectAt(2).Center + new Vector(1, 0)));
+        Assert.Equal("ab\n", editor.GetMarkdown());
+    }
+
+    [AvaloniaFact]
     public void InputMethodCanSetTheSelection()
     {
         var (w, editor) = MakeEditor("Hello\n");
