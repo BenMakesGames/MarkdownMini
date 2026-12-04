@@ -26,6 +26,7 @@ public sealed partial class WysiwygEditor
     private (IEditableView View, int Offset) _rangeAnchor;
     private (IEditableView View, int Offset) _rangeHead;
     private IEditableView? _rangeFocus;
+    private readonly SurrogateJoiner _surrogates = new();
     private double _rangeX = double.NaN;
 
     private IPointer? _dragPointer;
@@ -311,9 +312,18 @@ public sealed partial class WysiwygEditor
 
     private void OnPreviewTextInput(object? sender, TextInputEventArgs e)
     {
-        if (_range is null || !IsMine(e)) return;
+        if (!IsMine(e)) return;
+        // Pair up surrogate halves before any view sees them (each arrives on its own from WM_CHAR).
+        var joined = _surrogates.Feed(e.Text ?? "");
+        if (joined.Length == 0)
+        {
+            e.Handled = true;
+            return;
+        }
+        e.Text = joined;
+        if (_range is null) return;
         e.Handled = true;
-        var text = new string((e.Text ?? "").Where(c => !char.IsControl(c)).ToArray());
+        var text = new string(joined.Where(c => !char.IsControl(c)).ToArray());
         if (text.Length > 0) ReplaceRange(text);
     }
 

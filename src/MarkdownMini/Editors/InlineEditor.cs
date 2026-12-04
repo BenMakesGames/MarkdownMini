@@ -1,7 +1,9 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Input.TextInput;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
@@ -109,6 +111,13 @@ public sealed class InlineEditor : Control, IEditableView
     private bool _selecting;
     private double _preferredX = double.NaN;
     private ViewRange? _range;
+    private readonly InlineEditorInputClient _inputClient;
+
+    static InlineEditor()
+    {
+        // Being an input method client is what lets IMEs and the Windows emoji panel insert text here.
+        TextInputMethodClientRequestedEvent.AddClassHandler<InlineEditor>((editor, e) => e.Client = editor._inputClient);
+    }
 
     public InlineEditor(IInlineEditorHost host, RichText text, InlineEditorKind kind, int headingLevel = 0)
     {
@@ -125,6 +134,10 @@ public sealed class InlineEditor : Control, IEditableView
             InvalidateVisual();
         };
         ActualThemeVariantChanged += (_, _) => InvalidateLayout();
+        _inputClient = new InlineEditorInputClient(this);
+        // Scrolling moves the caret on screen; the IME's candidate window and the emoji panel follow it.
+        EffectiveViewportChanged += (_, _) => { if (IsFocused) _inputClient.Changed(); };
+        Tapped += (_, _) => _inputClient.RequestInputPane();
     }
 
     public RichText Text { get; }
@@ -146,6 +159,9 @@ public sealed class InlineEditor : Control, IEditableView
     public int SelectionStart => Math.Min(_caret, _anchor);
     public int SelectionEnd => Math.Max(_caret, _anchor);
     public bool HasSelection => _caret != _anchor;
+
+    /// <summary>Whether the selection spans several views, so this one shows no caret or selection of its own.</summary>
+    internal bool InCrossBlockSelection => _host.HasRange;
 
     private double BaseFontSize => Kind == InlineEditorKind.Heading ? Palette.HeadingSize(HeadingLevel) : Palette.BodySize;
     private bool BaseBold => Kind == InlineEditorKind.Heading || IsHeaderCell;
@@ -376,6 +392,7 @@ public sealed class InlineEditor : Control, IEditableView
             var r = CaretRect();
             this.BringIntoView(r.Inflate(new Thickness(0, 8)));
         }
+        if (IsFocused) _inputClient.Changed();
     }
 
     private void SetCaret(int position, bool extend, bool keepPreferredX = false)
@@ -426,7 +443,8 @@ public sealed class InlineEditor : Control, IEditableView
         if (s.Length == 0) return;
         var st = style ?? TypingStyle();
         int start = SelectionStart, end = SelectionEnd;
-        Edit(s.Length == 1 ? EditKind.Typing : EditKind.Other, () =>
+        // One typed symbol, even if it takes several UTF-16 units (an emoji), is typing, which undo groups.
+        Edit(StringInfo.GetNextTextElementLength(s) == s.Length ? EditKind.Typing : EditKind.Other, () =>
         {
             Text.Delete(start, end - start);
             Text.Insert(start, s, st);
@@ -618,7 +636,7 @@ public sealed class InlineEditor : Control, IEditableView
             case Key.Back:
                 if (HasSelection) DeleteSelection();
                 else if (_caret == 0) _host.BackspaceAtStart(this);
-                else DeleteRange(word ? PreviousWordBoundary(_caret) : PreviousPosition(_caret), _caret);
+                else DeleteRange(word ? PreviousWordBoundary(_caret) : BackspaceTarget(_caret), _caret);
                 break;
             case Key.Delete:
                 if (HasSelection) DeleteSelection();
@@ -704,16 +722,39 @@ public sealed class InlineEditor : Control, IEditableView
         return Math.Min(end, Text.Length);
     }
 
+    /// <summary>The start of the user-perceived character (grapheme cluster) before <paramref name="pos"/>, so that an emoji with a skin tone, a flag or an accented letter is stepped over whole.</summary>
     private int PreviousPosition(int pos)
     {
         if (pos <= 0) return 0;
-        return pos >= 2 && char.IsLowSurrogate(Text[pos - 1]) && char.IsHighSurrogate(Text[pos - 2]) ? pos - 2 : pos - 1;
+        var text = Text.Text.AsSpan(0, Math.Min(pos, Text.Length));
+        var start = 0;
+        while (true)
+        {
+            var next = start + StringInfo.GetNextTextElementLength(text[start..]);
+            if (next >= text.Length) return start;
+            start = next;
+        }
     }
 
+    /// <summary>The end of the grapheme cluster that starts at <paramref name="pos"/>.</summary>
     private int NextPosition(int pos)
     {
         if (pos >= Text.Length) return Text.Length;
-        return pos + 1 < Text.Length && char.IsHighSurrogate(Text[pos]) && char.IsLowSurrogate(Text[pos + 1]) ? pos + 2 : pos + 1;
+        return pos + Math.Max(1, StringInfo.GetNextTextElementLength(Text.Text.AsSpan(pos)));
+    }
+
+    /// <summary>
+    /// Where Backspace at <paramref name="pos"/> deletes back to. Like browsers, it removes an emoji sequence whole
+    /// (a skin tone or a family emoji is one symbol to the user) but other clusters one code point at a time,
+    /// so a letter and the accent typed after it can be taken apart again.
+    /// </summary>
+    private int BackspaceTarget(int pos)
+    {
+        var start = PreviousPosition(pos);
+        foreach (var c in Text.Text.AsSpan(start, pos - start))
+            if (char.IsSurrogate(c) || c is '\u200D' or '\uFE0F' or '\u20E3')
+                return start;
+        return pos >= 2 && char.IsLowSurrogate(Text[pos - 1]) && char.IsHighSurrogate(Text[pos - 2]) ? pos - 2 : pos - 1;
     }
 
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '\'';
