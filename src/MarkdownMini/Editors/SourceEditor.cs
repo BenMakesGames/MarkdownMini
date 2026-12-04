@@ -95,9 +95,6 @@ public sealed class SourceEditor : TextEditor
         TextArea.TextView.Redraw();
     }
 
-    /// <summary>The text an input method is composing, if any (for tests).</summary>
-    internal string? Preedit => _preedit.Text;
-
     public void SetTextPreservingUndo(string text)
     {
         if (Document.Text == text) return;

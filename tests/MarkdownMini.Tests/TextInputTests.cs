@@ -129,15 +129,24 @@ public class TextInputTests
         Assert.Same(source.TextArea, client.TextViewVisual);
         Assert.Equal("# Hi there", client.SurroundingText);
 
+        var plain = RenderedWidth(source);
         client.SetPreeditText("😀😀", null);
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal("😀😀", source.Preedit);
-        Assert.Equal("# Hi there\n", source.Text);
+        Assert.True(RenderedWidth(source) > plain); // drawn on screen...
+        Assert.Equal("# Hi there\n", source.Text);  // ...but not in the document
 
         client.SetPreeditText(null, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(plain, RenderedWidth(source));
         Input(w, "😀😀");
-        Assert.Null(source.Preedit);
         Assert.Equal("# Hi😀😀 there\n", source.Text);
+    }
+
+    /// <summary>The width of the first line as the source view draws it.</summary>
+    private static double RenderedWidth(SourceEditor source)
+    {
+        var line = source.TextArea.TextView.GetOrConstructVisualLine(source.Document.GetLineByNumber(1));
+        return line.TextLines.Sum(l => l.WidthIncludingTrailingWhitespace);
     }
 
     [AvaloniaFact]
