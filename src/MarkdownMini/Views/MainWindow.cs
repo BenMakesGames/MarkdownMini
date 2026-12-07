@@ -37,6 +37,8 @@ public sealed class MainWindow : Window
             },
         },
     };
+    private readonly SearchPanel _search = new() { IsVisible = false };
+    private readonly Button _searchToggle = new() { Focusable = false };
     private TabItem? _settingsTab;
     private TabItem? _aboutTab;
     private bool _closingConfirmed;
@@ -102,7 +104,16 @@ public sealed class MainWindow : Window
         top.Children.Add(menu);
         DockPanel.SetDock(top, Dock.Top);
 
-        var content = new Panel { Children = { _emptyHint, _tabs } };
+        // The find panel docks at the right, with a slim strip holding the button that shows and hides it.
+        _searchToggle.Classes.Add("panelToggle");
+        _searchToggle.Click += (_, _) => { if (_search.IsVisible) HideFind(); else ShowFind(); };
+        _search.CloseRequested += (_, _) => HideFind();
+        var strip = new Border { Width = 26, Child = _searchToggle };
+        DockPanel.SetDock(_search, Dock.Right);
+        DockPanel.SetDock(strip, Dock.Right);
+        UpdateSearchToggle();
+
+        var content = new DockPanel { Children = { _search, strip, new Panel { Children = { _emptyHint, _tabs } } } };
         Content = new DockPanel { Children = { top, content } };
 
         _tabs.SelectionChanged += (_, _) =>
@@ -112,6 +123,9 @@ public sealed class MainWindow : Window
         };
 
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.E), Command = new RelayCommand(() => ToggleMode()) });
+        KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.F), Command = new RelayCommand(ShowFind) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F3), Command = new RelayCommand(() => FindNext(forward: true)) });
+        KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F3, KeyModifiers.Shift), Command = new RelayCommand(() => FindNext(forward: false)) });
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.OemComma), Command = new RelayCommand(OpenSettings) });
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.Q), Command = new RelayCommand(Close) });
         KeyBindings.Add(new KeyBinding { Gesture = PlatformKeys.Gesture(Key.Tab), Command = new RelayCommand(() => CycleTab(1)) });
@@ -374,6 +388,7 @@ public sealed class MainWindow : Window
             (tab.Header as TabHeader)?.Update(doc.DisplayName, doc.IsDirty, doc.FilePath);
 
         var current = CurrentDocument;
+        _search.Target = current;
         _sourceToggle.IsEnabled = _wysiwygToggle.IsEnabled = current is not null;
         _sourceToggle.IsChecked = current?.Mode == EditorMode.Source;
         _wysiwygToggle.IsChecked = current?.Mode == EditorMode.Wysiwyg;
@@ -383,6 +398,41 @@ public sealed class MainWindow : Window
         var name = current is not null ? current.DisplayName + (current.IsDirty ? " •" : "")
             : ((_tabs.SelectedItem as TabItem)?.Header as TabHeader)?.Title;
         Title = name is null ? "MarkdownMini" : $"{name} — MarkdownMini";
+    }
+
+    // ------------------------------------------------------------------ find
+
+    internal SearchPanel SearchPanel => _search;
+
+    /// <summary>Shows the find panel and puts the keyboard focus in its query box.</summary>
+    internal void ShowFind()
+    {
+        _search.IsVisible = true;
+        UpdateSearchToggle();
+        _search.FocusQuery();
+        Dispatcher.UIThread.Post(_search.FocusQuery, DispatcherPriority.Loaded);
+    }
+
+    internal void HideFind()
+    {
+        var hadFocus = _search.IsKeyboardFocusWithin;
+        _search.IsVisible = false;
+        UpdateSearchToggle();
+        if (hadFocus || FocusManager?.GetFocusedElement() is null) CurrentDocument?.FocusEditor();
+    }
+
+    private void FindNext(bool forward)
+    {
+        if (!_search.IsVisible || string.IsNullOrEmpty(_search.QueryBox.Text)) ShowFind();
+        else if (forward) _search.Next();
+        else _search.Previous();
+    }
+
+    private void UpdateSearchToggle()
+    {
+        var open = _search.IsVisible;
+        _searchToggle.Content = (open ? MenuIcons.ChevronRight : MenuIcons.ChevronLeft).Create();
+        ToolTip.SetTip(_searchToggle, open ? "Hide the find panel" : $"Find ({PlatformKeys.CommandLabel}+F)");
     }
 
     // ------------------------------------------------------------------ drag & drop

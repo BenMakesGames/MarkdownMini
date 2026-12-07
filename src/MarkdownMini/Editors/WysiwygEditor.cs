@@ -219,6 +219,61 @@ public sealed partial class WysiwygEditor : UserControl, IInlineEditorHost, IBlo
         }
     }
 
+    /// <summary>
+    /// Selects the displayed text that comes from a range of the Markdown source (within the first block that shows
+    /// any of it), scrolled into view. If none of the range is displayed, puts the caret at its start instead.
+    /// </summary>
+    public void SelectSourceRange(int start, int end)
+    {
+        RefreshIfStale();
+        string? source = null;
+        foreach (var view in _focusables)
+        {
+            int from = -1, to = -1;
+            switch (view)
+            {
+                case InlineEditor ie:
+                {
+                    var t = ie.Text;
+                    for (var k = 0; k < t.Length; k++)
+                    {
+                        int s = t.SourceStartAt(k), e = t.SourceEndAt(k);
+                        if (s < 0 || e < 0 || s >= end || e <= start) continue;
+                        if (from < 0) from = k;
+                        to = k + 1;
+                    }
+                    break;
+                }
+                case CodeView cv:
+                {
+                    if (cv.Block.SourceStart > end || cv.Block.SourceEnd < start) continue;
+                    var contents = cv.TextBox.Text ?? "";
+                    source ??= _document.Text;
+                    var map = CodeSourceMap.Starts(source, cv.Block, contents);
+                    for (var k = 0; k < map.Length; k++)
+                    {
+                        if (map[k] < start || map[k] >= end) continue;
+                        if (from < 0) from = k;
+                        to = k + 1;
+                    }
+                    break;
+                }
+                default:
+                    if (Locate(view) is { Block.HasSource: true } at && at.Block.SourceStart <= start && start < Math.Max(at.Block.SourceEnd, at.Block.SourceStart + 1))
+                        from = to = 0;
+                    break;
+            }
+            if (from < 0) continue;
+            SetSelection((view, from), (view, to));
+            var target = view;
+            void Reveal() => target.Control.BringIntoView(target.CaretRectAt(to).Union(target.CaretRectAt(from)).Inflate(new Thickness(0, 24)));
+            Reveal();
+            Dispatcher.UIThread.Post(() => { if (target.Control.IsAttachedToVisualTree()) Reveal(); }, DispatcherPriority.Loaded);
+            return;
+        }
+        FocusSourceOffset(start);
+    }
+
     // ================================================================== committing edits
 
     /// <summary>

@@ -206,6 +206,24 @@ public class UiTests
                 Thread.Sleep(20);
             }
             window.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"wysiwyg-{name}.png"));
+            window.ShowFind();
+            window.SearchPanel.QueryBox.Text = "markdown";
+            window.SearchPanel.SearchNow();
+            for (var i = 0; i < 100 && window.SearchPanel.IsBusy; i++)
+            {
+                var frame = new DispatcherFrame();
+                _ = Task.Delay(20).ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false));
+                Dispatcher.UIThread.PushFrame(frame);
+            }
+            window.SearchPanel.Next();
+            window.SearchPanel.Next();
+            for (var i = 0; i < 5; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+            window.CaptureRenderedFrame()?.Save(Path.Combine(outDir, $"find-{name}.png"));
+            window.HideFind();
             var file = window.GetVisualDescendants().OfType<MenuItem>().First(i => i.Header as string == "_File");
             file.Open();
             for (var i = 0; i < 5; i++)

@@ -34,7 +34,11 @@ public sealed class DocumentView : UserControl, IDisposable
         UntitledName = untitledName;
         Mode = mode;
         _wysiwyg.Attach(_source.Document);
-        _source.Document.TextChanged += (_, _) => UpdateDirty();
+        _source.Document.TextChanged += (_, _) =>
+        {
+            UpdateDirty();
+            TextChanged?.Invoke(this, EventArgs.Empty);
+        };
         // TextChanged fires before the undo group closes, so also watch the "saved state" marker itself.
         _source.Document.UndoStack.PropertyChanged += (_, e) =>
         {
@@ -71,6 +75,9 @@ public sealed class DocumentView : UserControl, IDisposable
     /// <summary>Name, path or dirty flag changed.</summary>
     public event EventHandler? StateChanged;
     public event EventHandler<string>? OpenFileRequested;
+
+    /// <summary>The Markdown text changed, whichever editor (or undo, or a reload) changed it.</summary>
+    public event EventHandler? TextChanged;
 
     /// <summary>Asks the window to bring this tab to the front (e.g. before showing a prompt about it).</summary>
     public event EventHandler? ActivationRequested;
@@ -111,6 +118,26 @@ public sealed class DocumentView : UserControl, IDisposable
             }, DispatcherPriority.Loaded);
         }
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The caret position, as an offset in the Markdown source.</summary>
+    public int CaretSourceOffset => Mode == EditorMode.Source ? _source.CaretOffset : Math.Clamp(_wysiwyg.CaretSourceOffset, 0, _source.Document.TextLength);
+
+    /// <summary>Selects a range of the Markdown source (in WYSIWYG mode, as much of it as is displayed) and focuses the editor.</summary>
+    public void SelectSourceRange(int start, int end)
+    {
+        var length = _source.Document.TextLength;
+        start = Math.Clamp(start, 0, length);
+        end = Math.Clamp(end, start, length);
+        if (Mode == EditorMode.Source)
+        {
+            _source.TextArea.Focus();
+            _source.Select(start, end - start);
+            _source.TextArea.Caret.BringCaretToView();
+            var line = _source.Document.GetLineByOffset(start).LineNumber;
+            _source.ScrollTo(line, start - _source.Document.GetLineByNumber(line).Offset);
+        }
+        else _wysiwyg.SelectSourceRange(start, end);
     }
 
     public void FocusEditor()

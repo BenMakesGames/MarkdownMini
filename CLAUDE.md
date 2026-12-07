@@ -31,6 +31,7 @@ Newly written Markdown uses ATX headings, `-` bullets, `**bold**`, `*italic*`, `
 - **`Ctrl+A`** in a table cell or code block selects just that first, then the document.
 - **External changes**: a clean file reloads silently. A dirty one prompts *Reload* / *Ignore*; *Ignore* lasts until the file is clean again.
 - **Tab right-click menu**: document tabs only (not Settings / About): *Copy Path* and *Open in Explorer* (*Reveal in Finder* on macOS, *Open Containing Folder* on Linux), both disabled until the file is saved.
+- **Find**: a panel at the window's right (`Ctrl+F`, or the chevron at the right edge, which also hides it; `Esc` hides it too) lists the matches in the current tab's document as you type. *Ignore markup* (on by default) searches the displayed text, mapped back to source offsets per character, so formatting, escapes and link targets neither match nor break a match; matches don't span blocks or table cells. *Case-insensitive* is on by default. `Enter` / `F3` go to the next match after the caret (selecting it in either editor), `Shift+` the previous. No Edit menu: it would only hold Find.
 - **One process, one window**: a later launch sends its files to the running instance (`SingleInstance`), which opens each in a tab (or focuses its existing tab) and comes to the front; a launch with no files just brings the window forward. If the running instance can't be reached (e.g. it's elevated), the launch runs on its own; settings changes still apply live in every instance.
 
 Known limitation: images inside a line of text show as a ▣ placeholder (only an image on its own line is rendered).
@@ -42,6 +43,10 @@ Every view that takes typed text must be an Avalonia input method client, or IME
 A client must also support preedit (text being composed), or that text is invisible: on Windows, Avalonia hides the IME's own composition window, and the emoji panel composes every emoji picked until the panel closes. `InlineEditor` draws the composition underlined at the caret without putting it in the model. AvaloniaEdit's client ignores preedit, so `SourceEditor` swaps in `SourceInputClient`, which wraps it and shows the composition through a zero-length `PreeditGenerator` element (code blocks' `TextBox`es handle preedit themselves).
 
 On Windows each `WM_CHAR` is its own `TextInput`, so an emoji typed as keystrokes arrives as two surrogate halves; `WysiwygEditor` joins them (`SurrogateJoiner`) before any view sees them. Arrow keys and Delete step over whole grapheme clusters; Backspace removes a whole emoji sequence but other clusters one code point at a time, as browsers do.
+
+## Find
+
+`DocumentSearch` (pure, thread-safe) prepares a document once (for *Ignore markup*, a parse into segments with per-character source ranges; code blocks via `CodeSourceMap`) and is reused while only the query changes. `SearchPanel` debounces (query 150 ms, edits 300 ms), cancels any running search before starting the next on the thread pool, and drops results that were overtaken. Headless tests: `DispatcherTimer`s only fire while a dispatcher frame is pumping, not in `RunJobs` (see `SearchTests.Pump`).
 
 ## Menu icons
 

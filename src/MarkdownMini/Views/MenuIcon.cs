@@ -64,6 +64,12 @@ internal static class MenuIcons
     /// <summary><c>document_copy</c></summary>
     public static readonly MenuIcon.Glyph CopyPath = new("M7 1a2 2 0 0 0-2 2v8c0 1.1.9 2 2 2h5a2 2 0 0 0 2-2V4.41c0-.4-.16-.78-.44-1.06l-1.92-1.91A1.5 1.5 0 0 0 10.59 1zm5 11H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h3v1.5c0 .83.67 1.5 1.5 1.5H13v6a1 1 0 0 1-1 1m.8-8h-1.3a.5.5 0 0 1-.5-.5V2.2zM3 4a1 1 0 0 1 1-1v8a3 3 0 0 0 3 3h5a1 1 0 0 1-1 1H6.79C4.69 15 3 13.3 3 11.21z", 16);
 
+    /// <summary><c>chevron_left</c></summary>
+    public static readonly MenuIcon.Glyph ChevronLeft = new("M10.35 3.15c.2.2.2.5 0 .7L6.21 8l4.14 4.15a.5.5 0 0 1-.7.7l-4.5-4.5a.5.5 0 0 1 0-.7l4.5-4.5c.2-.2.5-.2.7 0", 16);
+
+    /// <summary><c>chevron_right</c></summary>
+    public static readonly MenuIcon.Glyph ChevronRight = new("M5.65 3.15a.5.5 0 0 0 0 .7L9.79 8l-4.14 4.15a.5.5 0 0 0 .7.7l4.5-4.5a.5.5 0 0 0 0-.7l-4.5-4.5a.5.5 0 0 0-.7 0", 16);
+
     /// <summary><c>folder_arrow_right</c></summary>
     public static readonly MenuIcon.Glyph RevealFile = new("M2 4.5V6h3.59a.5.5 0 0 0 .35-.15L7.29 4.5 5.94 3.15A.5.5 0 0 0 5.59 3H3.5C2.67 3 2 3.67 2 4.5m-1 0A2.5 2.5 0 0 1 3.5 2h2.09c.4 0 .78.16 1.06.44L8.2 4h4.29A2.5 2.5 0 0 1 15 6.5v.76a6 6 0 0 0-1-.66v-.1c0-.83-.67-1.5-1.5-1.5H8.2L6.66 6.56A1.5 1.5 0 0 1 5.59 7H2v4.5c0 .83.67 1.5 1.5 1.5h2.7q.16.52.4 1H3.5A2.5 2.5 0 0 1 1 11.5zM11.5 7a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9m2.35 4.85a.5.5 0 0 0 .15-.35.5.5 0 0 0-.15-.35l-2-2a.5.5 0 0 0-.7.7L12.29 11H9.5a.5.5 0 0 0 0 1h2.8l-1.15 1.15a.5.5 0 0 0 .7.7z", 16);
 

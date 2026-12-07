@@ -16,6 +16,7 @@
           <SolidColorBrush x:Key="MdSelection" Color="#660969DA" />
           <SolidColorBrush x:Key="MdEditorBackground" Color="#FFFFFF" />
           <SolidColorBrush x:Key="MdFocusOutline" Color="#800969DA" />
+          <SolidColorBrush x:Key="MdFindHighlight" Color="#FFE58F" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="MdForeground" Color="#E6EDF3" />
@@ -28,6 +29,7 @@
           <SolidColorBrush x:Key="MdSelection" Color="#704493F8" />
           <SolidColorBrush x:Key="MdEditorBackground" Color="#0D1117" />
           <SolidColorBrush x:Key="MdFocusOutline" Color="#804493F8" />
+          <SolidColorBrush x:Key="MdFindHighlight" Color="#806E5A00" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -57,6 +59,18 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- The chevron at the window's right edge that shows and hides the find panel. -->
+    <Style Selector="Button.panelToggle">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="2,6,2,0" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <!-- Borderless text boxes used inside WYSIWYG code blocks. -->
     <Style Selector="TextBox.bare">
