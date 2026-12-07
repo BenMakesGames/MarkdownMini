@@ -311,6 +311,34 @@ public class SearchTests
     }
 
     [AvaloniaFact]
+    public void Results_FollowTheFileOnDisk_WhenOpenedAndReloaded()
+    {
+        var dir = Directory.CreateTempSubdirectory("mdmini");
+        var path = Path.Combine(dir.FullName, "a.md");
+        File.WriteAllText(path, "one dog\n");
+        var w = MakeWindow("");
+        var panel = w.SearchPanel;
+        w.ShowFind();
+        panel.QueryBox.Text = "dog";
+        WaitForSearch(panel);
+        Assert.Empty(panel.Matches);
+
+        // Opening a file into the (pristine) tab replaces its text.
+        w.OpenPath(path);
+        WaitForSearch(panel);
+        Assert.Single(panel.Matches);
+
+        // Another program changes the file: the clean document reloads, and the results follow.
+        File.WriteAllText(path, "dog\n\ndog **dog**\n");
+        var check = Doc(w).CheckDiskAsync();
+        Assert.True(check.IsCompleted);
+        Assert.Equal("dog\n\ndog **dog**\n", Doc(w).GetText());
+        WaitForSearch(panel);
+        Assert.Equal(3, panel.Matches.Count);
+        Assert.Equal([1, 3, 3], panel.Matches.Select(m => m.Line));
+    }
+
+    [AvaloniaFact]
     public void SwitchingTabs_SearchesTheNewDocument()
     {
         var w = MakeWindow("cat\n");
